@@ -1,11 +1,11 @@
 # Changelog
 
-## Unreleased
+## 6.1.2 (2026-12-01)
 
-### Bug Fixes
+### 🎯 Core
 
-* Apply the configured ACME issuer settings and use the same configuration for certificate renewal.
-* Remove multipart temp files when the request fails to parse.
+- 🐛 **Worker readiness**: Treat active workers as ready in `Ready()` checks and guard against a nil pool. See [PR #315](https://github.com/roadrunner-server/http/pull/315) and [roadrunner#2403](https://github.com/roadrunner-server/roadrunner/issues/2403).
+- 📦 **Dependencies**: Update `goridge/v4` to `v4.0.1` and `pool/v2` to `v2.0.1`.
 
 ## [6.1.1](https://github.com/roadrunner-server/http/compare/v6.1.0...v6.1.1) (2026-11-25)
 
