@@ -6,7 +6,7 @@ toolchain go1.27.4
 
 require (
 	github.com/quic-go/quic-go v0.66.0
-	github.com/roadrunner-server/config/v6 v6.0.0
+	github.com/roadrunner-server/config/v6 v6.0.1
 	github.com/roadrunner-server/context v1.4.0
 	github.com/roadrunner-server/endure/v2 v2.7.0
 	github.com/roadrunner-server/fileserver/v6 v6.1.0
