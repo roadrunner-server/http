@@ -1,5 +1,12 @@
 # Changelog
 
+## [6.1.3](https://github.com/roadrunner-server/http/compare/v6.1.2...v6.1.3) (2026-12-02)
+
+
+### Bug Fixes
+
+* **http:** sort JSON keys deterministically for parsed forms and uploads ([#319](https://github.com/roadrunner-server/http/issues/319)) ([6bff1c9](https://github.com/roadrunner-server/http/commit/6bff1c9d1535801b3ec8057493d27e2029dcfa84))
+
 ## 6.1.2 (2026-12-01)
 
 ### 🎯 Core
