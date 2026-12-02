@@ -36,7 +36,8 @@ type Uploads struct {
 
 // MarshalJSON marshal tree into JSON.
 func (u *Uploads) MarshalJSON() ([]byte, error) {
-	return json.Marshal(u.tree)
+	// Sort map keys so PHP workers receive a consistent key order.
+	return json.Marshal(u.tree, json.Deterministic(true))
 }
 
 // Open moves all uploaded files to temp directory, return error in case of issue with temp directory. File errors
