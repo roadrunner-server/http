@@ -1,11 +1,10 @@
 # Changelog
 
-## [6.1.3](https://github.com/roadrunner-server/http/compare/v6.1.2...v6.1.3) (2026-12-02)
+## 6.1.3 (2026-12-02)
 
+### 🎯 Core
 
-### Bug Fixes
-
-* **http:** sort JSON keys deterministically for parsed forms and uploads ([#319](https://github.com/roadrunner-server/http/issues/319)) ([6bff1c9](https://github.com/roadrunner-server/http/commit/6bff1c9d1535801b3ec8057493d27e2029dcfa84))
+- 🐛 **Deterministic form and upload JSON keys**: Sort JSON object keys deterministically when encoding parsed form bodies and uploaded file trees with `encoding/json/v2`. This restores stable key order in PHP for indexed form and upload arrays. See [PR #319](https://github.com/roadrunner-server/http/pull/319) and [roadrunner#2481](https://github.com/roadrunner-server/roadrunner/issues/2481).
 
 ## 6.1.2 (2026-12-01)
 
