@@ -381,3 +381,98 @@ func TestPayloadJSON(t *testing.T) {
 		})
 	}
 }
+
+func TestPayloadJSON_DeterministicKeyOrder(t *testing.T) {
+	const (
+		formInput        = "items[0][a]=x0&items[0][b]=y0&items[1][a]=x1&items[1][b]=y1&items[2][a]=x2&items[2][b]=y2&items[3][a]=x3&items[3][b]=y3&items[4][a]=x4&items[4][b]=y4&items[5][a]=x5&items[5][b]=y5"
+		wantItemsBody    = `{"items":{"0":{"a":"x0","b":"y0"},"1":{"a":"x1","b":"y1"},"2":{"a":"x2","b":"y2"},"3":{"a":"x3","b":"y3"},"4":{"a":"x4","b":"y4"},"5":{"a":"x5","b":"y5"}}}`
+		wantFilesUploads = `{"files":{"0":{"name":"a.txt","mime":"","size":0,"error":0,"tmpName":""},"1":{"name":"b.txt","mime":"","size":0,"error":0,"tmpName":""},"2":{"name":"c.txt","mime":"","size":0,"error":0,"tmpName":""},"3":{"name":"d.txt","mime":"","size":0,"error":0,"tmpName":""},"4":{"name":"e.txt","mime":"","size":0,"error":0,"tmpName":""},"5":{"name":"f.txt","mime":"","size":0,"error":0,"tmpName":""}}}`
+	)
+
+	tests := []struct {
+		name        string
+		buildReq    func(t *testing.T) *Request
+		wantBody    string
+		wantUploads string
+	}{
+		{
+			name: "form data tree",
+			buildReq: func(*testing.T) *Request {
+				return &Request{
+					Parsed: true,
+					body: dataTree{
+						"items": dataTree{
+							"0": dataTree{"a": "x0", "b": "y0"},
+							"1": dataTree{"a": "x1", "b": "y1"},
+							"2": dataTree{"a": "x2", "b": "y2"},
+							"3": dataTree{"a": "x3", "b": "y3"},
+							"4": dataTree{"a": "x4", "b": "y4"},
+							"5": dataTree{"a": "x5", "b": "y5"},
+						},
+					},
+				}
+			},
+			wantBody: wantItemsBody,
+		},
+		{
+			name: "parsed urlencoded form",
+			buildReq: func(t *testing.T) *Request {
+				t.Helper()
+
+				r, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "http://example.com/", strings.NewReader(formInput))
+				if err != nil {
+					t.Fatal(err)
+				}
+				r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+
+				req := newPSRRequest(r)
+				if err := request(r, req, 0, 0, false); err != nil {
+					t.Fatal(err)
+				}
+
+				return req
+			},
+			wantBody: wantItemsBody,
+		},
+		{
+			name: "uploads tree",
+			buildReq: func(*testing.T) *Request {
+				return &Request{
+					Uploads: &Uploads{
+						tree: fileTree{
+							"files": fileTree{
+								"0": &FileUpload{Name: "a.txt"},
+								"1": &FileUpload{Name: "b.txt"},
+								"2": &FileUpload{Name: "c.txt"},
+								"3": &FileUpload{Name: "d.txt"},
+								"4": &FileUpload{Name: "e.txt"},
+								"5": &FileUpload{Name: "f.txt"},
+							},
+						},
+					},
+				}
+			},
+			wantUploads: wantFilesUploads,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			for i := range 20 {
+				req := tt.buildReq(t)
+				pld := &payload.Payload{}
+				protoReq := &httpV1proto.Request{}
+
+				if err := req.Payload(pld, false, protoReq); err != nil {
+					t.Fatalf("iteration %d: Payload() error = %v", i, err)
+				}
+				if string(pld.Body) != tt.wantBody {
+					t.Fatalf("iteration %d: Body = %q, want %q", i, pld.Body, tt.wantBody)
+				}
+				if string(protoReq.GetUploads()) != tt.wantUploads {
+					t.Fatalf("iteration %d: Uploads = %q, want %q", i, protoReq.GetUploads(), tt.wantUploads)
+				}
+			}
+		})
+	}
+}

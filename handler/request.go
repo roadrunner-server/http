@@ -286,7 +286,8 @@ func packDataTree(t dataTree, p *payload.Payload) error {
 	}
 
 	var err error
-	p.Body, err = json.Marshal(t)
+	// Sort map keys so PHP workers receive a consistent key order.
+	p.Body, err = json.Marshal(t, json.Deterministic(true))
 	if err != nil {
 		return err
 	}
