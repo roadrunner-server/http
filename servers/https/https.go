@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/roadrunner-server/tcplisten"
@@ -33,7 +34,7 @@ type Server struct {
 }
 
 func NewHTTPSServer(handler http.Handler, cfg *SSL, cfgHTTP2 *HTTP2, errLog *log.Logger, logger *slog.Logger) (servers.InternalServer[any], error) {
-	httpsServer := initTLS(handler, errLog, cfg.Address, cfg.Port)
+	httpsServer := initTLS(handler, errLog, cfg.Address.First(), cfg.Port)
 
 	if cfg.RootCA != "" {
 		pool, err := createCertPool(cfg.RootCA)
@@ -101,45 +102,54 @@ func (s *Server) Serve(mdwr map[string]api.Middleware, order []string) error {
 		applyMiddleware(s.https, mdwr, order, s.log)
 	}
 
-	l, err := tcplisten.CreateListener(s.cfg.Address)
+	raw, err := tcplisten.CreateListeners(s.cfg.Address.Slice())
 	if err != nil {
 		return errors.E(op, err)
 	}
-	defer func() { _ = l.Close() }()
-	listener, err := s.cfg.ProxyProtocol.Wrap(l)
-	if err != nil {
-		return errors.E(op, err)
-	}
+	defer closeListeners(raw)
 
-	/*
-		ACME powered server
-	*/
-	if s.cfg.EnableACME() {
-		s.log.Debug("https(acme) server was started", "address", s.cfg.Address)
-		err = s.https.ServeTLS(
-			listener,
-			"",
-			"",
-		)
-		if err != nil && !stderr.Is(err, http.ErrServerClosed) {
+	listeners := make([]net.Listener, len(raw))
+	for i, l := range raw {
+		listeners[i], err = s.cfg.ProxyProtocol.Wrap(l)
+		if err != nil {
 			return errors.E(op, err)
 		}
-
-		return nil
 	}
 
-	s.log.Debug("https server was started", "address", s.cfg.Address)
-	err = s.https.ServeTLS(
-		listener,
-		s.cfg.Cert,
-		s.cfg.Key,
+	if s.cfg.EnableACME() {
+		s.log.Debug("https(acme) server was started", "address", s.cfg.Address)
+	} else {
+		cert, errCert := tls.LoadX509KeyPair(s.cfg.Cert, s.cfg.Key)
+		if errCert != nil {
+			return errors.E(op, errCert)
+		}
+		tlsCfg := s.https.TLSConfig.Clone()
+		tlsCfg.Certificates = []tls.Certificate{cert}
+		s.https.TLSConfig = tlsCfg
+		s.log.Debug("https server was started", "address", s.cfg.Address)
+	}
+
+	var (
+		wg       sync.WaitGroup
+		errMu    sync.Mutex
+		firstErr error
 	)
-
-	if err != nil && !stderr.Is(err, http.ErrServerClosed) {
-		return errors.E(op, err)
+	for _, listener := range listeners {
+		wg.Go(func() {
+			errS := s.https.ServeTLS(listener, "", "")
+			if errS != nil && !stderr.Is(errS, http.ErrServerClosed) {
+				errMu.Lock()
+				if firstErr == nil {
+					firstErr = errors.E(op, errS)
+				}
+				errMu.Unlock()
+				_ = s.https.Close()
+			}
+		})
 	}
+	wg.Wait()
 
-	return nil
+	return firstErr
 }
 
 func (s *Server) Server() any {
@@ -150,6 +160,12 @@ func (s *Server) Stop() {
 	err := s.https.Close()
 	if err != nil && !stderr.Is(err, http.ErrServerClosed) {
 		s.log.Error("https shutdown", "error", err)
+	}
+}
+
+func closeListeners(listeners []net.Listener) {
+	for _, l := range listeners {
+		_ = l.Close()
 	}
 }
 

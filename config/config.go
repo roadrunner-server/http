@@ -18,7 +18,7 @@ type Config struct {
 	// RawBody if turned on, RR will not parse the incoming HTTP body and will send it as is
 	RawBody bool `mapstructure:"raw_body"`
 	// Host and port to handle as http server.
-	Address string `mapstructure:"address"`
+	Address tcplisten.Addresses `mapstructure:"address"`
 	// UnixSocket sets attributes on the plain HTTP UNIX socket only.
 	UnixSocket *tcplisten.UnixSocketOptions `mapstructure:"unix_socket"`
 	// ProxyProtocol applies only to the plain HTTP listener.
@@ -50,12 +50,12 @@ type Config struct {
 
 // EnableHTTP is true when http server must run.
 func (c *Config) EnableHTTP() bool {
-	return c.Address != ""
+	return !c.Address.IsEmpty()
 }
 
-// EnableHTTP3 is true when http server must run.
+// EnableHTTP3 is true when http3 server must run.
 func (c *Config) EnableHTTP3() bool {
-	return c.HTTP3Config != nil
+	return c.HTTP3Config != nil && !c.HTTP3Config.Address.IsEmpty()
 }
 
 // EnableTLS returns true if pool must listen TLS connections.
@@ -74,13 +74,13 @@ func (c *Config) EnableFCGI() bool {
 	if c.FCGIConfig == nil {
 		return false
 	}
-	return c.FCGIConfig.Address != ""
+	return !c.FCGIConfig.Address.IsEmpty()
 }
 
 // InitDefaults must populate HTTP values using given HTTP source. Must return error if HTTP is not valid.
 func (c *Config) InitDefaults() error {
 	if c.ProxyProtocol != nil {
-		if err := c.ProxyProtocol.InitDefaults(c.Address); err != nil {
+		if err := c.ProxyProtocol.InitDefaults(c.Address.Slice()...); err != nil {
 			return errors.E(errors.Op("http.proxy_protocol"), err)
 		}
 	}
@@ -128,12 +128,17 @@ func (c *Config) InitDefaults() error {
 // Valid validates the configuration.
 func (c *Config) Valid() error {
 	const op = errors.Op("validation")
-	if err := c.UnixSocket.Validate(c.Address); err != nil {
+	if err := c.UnixSocket.ValidateAddresses(c.Address.Slice()); err != nil {
 		return errors.E(op, err)
 	}
 	if c.FCGIConfig != nil {
 		if err := c.FCGIConfig.Valid(); err != nil {
 			return err
+		}
+	}
+	if c.HTTP3Config != nil {
+		if err := c.HTTP3Config.Valid(); err != nil {
+			return errors.E(op, err)
 		}
 	}
 
@@ -145,12 +150,19 @@ func (c *Config) Valid() error {
 		return errors.E(op, "malformed pool config")
 	}
 
-	if !c.EnableHTTP() && !c.EnableTLS() && !c.EnableFCGI() {
-		return errors.E(op, errors.Str("unable to run http service, no method has been specified (http, https, http/2 or FastCGI)"))
+	if !c.EnableHTTP() && !c.EnableTLS() && !c.EnableFCGI() && !c.EnableHTTP3() {
+		return errors.E(op, errors.Str("unable to run http service, no method has been specified (http, https, http/2, http/3 or FastCGI)"))
 	}
 
-	if c.Address != "" && !strings.Contains(c.Address, ":") {
-		return errors.E(op, errors.Str("malformed http server address"))
+	if c.EnableHTTP() {
+		if err := tcplisten.ValidateAddresses(c.Address.Slice()); err != nil {
+			return errors.E(op, err)
+		}
+		for _, addr := range c.Address.Slice() {
+			if !strings.Contains(addr, ":") {
+				return errors.E(op, errors.Str("malformed http server address"))
+			}
+		}
 	}
 
 	if c.EnableTLS() {

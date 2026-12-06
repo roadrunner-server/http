@@ -10,6 +10,7 @@ import (
 	rrerrors "github.com/roadrunner-server/errors"
 	"github.com/roadrunner-server/http/v6/acme"
 	"github.com/roadrunner-server/http/v6/servers/proxyprotocol"
+	"github.com/roadrunner-server/tcplisten"
 )
 
 type ClientAuthType string
@@ -46,8 +47,8 @@ func (h2 *HTTP2) EnableHTTP2() bool {
 
 // SSL defines https server configuration.
 type SSL struct {
-	// Address to listen as HTTPS server, defaults to 0.0.0.0:443.
-	Address string
+	// Address to listen as HTTPS server, defaults to 127.0.0.1:443.
+	Address tcplisten.Addresses `mapstructure:"address"`
 	// ProxyProtocol applies before TLS on the application listener. ACME challenge listeners are separate.
 	ProxyProtocol *proxyprotocol.Config `mapstructure:"proxy_protocol"`
 	// ACME configuration
@@ -85,8 +86,8 @@ func (s *SSL) InitDefaults() error {
 		}
 	}
 
-	if s.Address == "" {
-		s.Address = "127.0.0.1:443"
+	if s.Address.IsEmpty() {
+		s.Address = tcplisten.NewAddresses("127.0.0.1:443")
 	}
 
 	if s.ProxyProtocol != nil {
@@ -94,7 +95,7 @@ func (s *SSL) InitDefaults() error {
 		if s.Acme == nil && (s.Cert == "" || s.Key == "") {
 			return rrerrors.E(op, "requires an enabled HTTPS listener (cert/key or acme)")
 		}
-		if err := s.ProxyProtocol.InitDefaults(s.Address); err != nil {
+		if err := s.ProxyProtocol.InitDefaults(s.Address.Slice()...); err != nil {
 			return rrerrors.E(op, err)
 		}
 	}
@@ -112,20 +113,31 @@ func (s *SSL) EnableACME() bool {
 func (s *SSL) Valid() error {
 	const op = rrerrors.Op("ssl_valid")
 
-	host, portStr, err := net.SplitHostPort(s.Address)
-	if err != nil {
+	if err := tcplisten.ValidateAddresses(s.Address.Slice()); err != nil {
 		return rrerrors.E(op, err)
 	}
-	if host == "" {
-		s.host = "127.0.0.1"
-	} else {
-		s.host = host
+
+	for i, addr := range s.Address.Slice() {
+		host, portStr, err := net.SplitHostPort(addr)
+		if err != nil {
+			return rrerrors.E(op, err)
+		}
+		if host == "" {
+			host = "127.0.0.1"
+		}
+		port, err := strconv.ParseUint(portStr, 10, 16)
+		if err != nil {
+			return rrerrors.E(op, err)
+		}
+		if i == 0 {
+			s.host = host
+			s.Port = int(port)
+			continue
+		}
+		if s.Redirect && int(port) != s.Port {
+			return rrerrors.E(op, rrerrors.Str("http.ssl.redirect requires all http.ssl.address entries to use the same port"))
+		}
 	}
-	port, err := strconv.ParseUint(portStr, 10, 16)
-	if err != nil {
-		return rrerrors.E(op, err)
-	}
-	s.Port = int(port)
 
 	// the user use they own certificates
 	if s.Acme == nil {

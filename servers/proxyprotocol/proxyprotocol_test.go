@@ -21,34 +21,37 @@ const (
 
 func TestConfigInitDefaults(t *testing.T) {
 	for _, tt := range []struct {
-		name    string
-		proxies []string
-		address string
-		timeout time.Duration
-		invalid bool
+		name      string
+		proxies   []string
+		addresses []string
+		timeout   time.Duration
+		invalid   bool
 	}{
-		{"ipv4", []string{"127.0.0.1"}, "127.0.0.1:8080", 0, false},
-		{"ipv6", []string{"::1"}, "[::1]:8080", 0, false},
-		{"cidrs and tcp prefix", []string{"192.0.2.0/24", "2001:db8::/32"}, "tcp://127.0.0.1:8080", 0, false},
-		{"wildcard and explicit timeout", []string{"127.0.0.1"}, ":0", time.Second, false},
-		{"empty list", nil, ":8080", 0, true},
-		{"empty entry", []string{""}, ":8080", 0, true},
-		{"blank entry", []string{" "}, ":8080", 0, true},
-		{"hostname", []string{"localhost"}, ":8080", 0, true},
-		{"invalid ip", []string{"999.0.0.1"}, ":8080", 0, true},
-		{"invalid cidr", []string{"127.0.0.1/33"}, ":8080", 0, true},
-		{"mixed valid and invalid", []string{"127.0.0.1", "invalid"}, ":8080", 0, true},
-		{"negative timeout", []string{"127.0.0.1"}, ":8080", -time.Second, true},
-		{"empty address", []string{"127.0.0.1"}, "", 0, true},
-		{"missing port", []string{"127.0.0.1"}, "127.0.0.1", 0, true},
-		{"invalid port", []string{"127.0.0.1"}, "127.0.0.1:invalid", 0, true},
-		{"port out of range", []string{"127.0.0.1"}, "127.0.0.1:65536", 0, true},
-		{"unix address", []string{"127.0.0.1"}, "unix:///tmp/proxy.sock", 0, true},
-		{"udp address", []string{"127.0.0.1"}, "udp://127.0.0.1:8080", 0, true},
+		{"ipv4", []string{"127.0.0.1"}, []string{"127.0.0.1:8080"}, 0, false},
+		{"ipv6", []string{"::1"}, []string{"[::1]:8080"}, 0, false},
+		{"multiple tcp", []string{"127.0.0.1", "::1"}, []string{"127.0.0.1:8080", "[::1]:8080"}, 0, false},
+		{"cidrs and tcp prefix", []string{"192.0.2.0/24", "2001:db8::/32"}, []string{"tcp://127.0.0.1:8080"}, 0, false},
+		{"wildcard and explicit timeout", []string{"127.0.0.1"}, []string{":0"}, time.Second, false},
+		{"empty list", nil, []string{":8080"}, 0, true},
+		{"empty entry", []string{""}, []string{":8080"}, 0, true},
+		{"blank entry", []string{" "}, []string{":8080"}, 0, true},
+		{"hostname", []string{"localhost"}, []string{":8080"}, 0, true},
+		{"invalid ip", []string{"999.0.0.1"}, []string{":8080"}, 0, true},
+		{"invalid cidr", []string{"127.0.0.1/33"}, []string{":8080"}, 0, true},
+		{"mixed valid and invalid", []string{"127.0.0.1", "invalid"}, []string{":8080"}, 0, true},
+		{"negative timeout", []string{"127.0.0.1"}, []string{":8080"}, -time.Second, true},
+		{"no addresses", []string{"127.0.0.1"}, nil, 0, true},
+		{"empty address", []string{"127.0.0.1"}, []string{""}, 0, true},
+		{"missing port", []string{"127.0.0.1"}, []string{"127.0.0.1"}, 0, true},
+		{"invalid port", []string{"127.0.0.1"}, []string{"127.0.0.1:invalid"}, 0, true},
+		{"port out of range", []string{"127.0.0.1"}, []string{"127.0.0.1:65536"}, 0, true},
+		{"unix address", []string{"127.0.0.1"}, []string{"unix:///tmp/proxy.sock"}, 0, true},
+		{"mixed tcp and unix", []string{"127.0.0.1"}, []string{"127.0.0.1:8080", "unix:///tmp/proxy.sock"}, 0, true},
+		{"udp address", []string{"127.0.0.1"}, []string{"udp://127.0.0.1:8080"}, 0, true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			cfg := &proxyprotocol.Config{TrustedProxies: tt.proxies, ReadHeaderTimeout: tt.timeout}
-			err := cfg.InitDefaults(tt.address)
+			err := cfg.InitDefaults(tt.addresses...)
 			if tt.invalid {
 				require.Error(t, err)
 				_, err = cfg.Wrap(&scriptedListener{addr: &net.TCPAddr{}})

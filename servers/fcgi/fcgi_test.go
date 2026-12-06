@@ -4,12 +4,16 @@ import (
 	"io"
 	"log"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/roadrunner-server/http/v6/api"
+	"github.com/roadrunner-server/tcplisten"
 )
 
 // recordingMiddleware appends its name to trace when the wrapped chain runs.
@@ -28,7 +32,7 @@ func (m recordingMiddleware) Middleware(next http.Handler) http.Handler {
 }
 
 func testServer(handler http.Handler) *Server {
-	return NewFCGIServer(handler, &FCGI{Address: "malformed-address"}, slog.New(slog.DiscardHandler), log.New(io.Discard, "", 0)).(*Server)
+	return NewFCGIServer(handler, &FCGI{Address: tcplisten.NewAddresses("malformed-address")}, slog.New(slog.DiscardHandler), log.New(io.Discard, "", 0)).(*Server)
 }
 
 func TestServe_MalformedAddress_ReturnsListenerError(t *testing.T) {
@@ -88,4 +92,58 @@ func TestStop_IsIdempotent(t *testing.T) {
 
 	srv.Stop()
 	srv.Stop()
+}
+
+func TestServe_MultipleAddresses(t *testing.T) {
+	ln1, err := tcplisten.CreateListener("127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr1 := ln1.Addr().String()
+	_ = ln1.Close()
+
+	ln2, err := tcplisten.CreateListener("127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr2 := ln2.Addr().String()
+	_ = ln2.Close()
+
+	srv := NewFCGIServer(
+		http.NotFoundHandler(),
+		&FCGI{Address: tcplisten.NewAddresses("tcp://"+addr1, "tcp://"+addr2)},
+		slog.New(slog.DiscardHandler),
+		log.New(io.Discard, "", 0),
+	).(*Server)
+
+	errCh := make(chan error, 1)
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		errCh <- srv.Serve(nil, nil)
+	})
+	t.Cleanup(func() {
+		srv.Stop()
+		wg.Wait()
+	})
+
+	for _, addr := range []string{addr1, addr2} {
+		var connected bool
+		for range 50 {
+			conn, dialErr := (&net.Dialer{Timeout: time.Second}).DialContext(t.Context(), "tcp", addr)
+			if dialErr == nil {
+				_ = conn.Close()
+				connected = true
+				break
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		if !connected {
+			t.Fatalf("fcgi address %s did not accept", addr)
+		}
+	}
+
+	srv.Stop()
+	if err := <-errCh; err != nil {
+		t.Fatalf("Serve() = %v", err)
+	}
 }

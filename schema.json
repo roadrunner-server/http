@@ -15,11 +15,27 @@
   },
   "properties": {
     "address": {
-      "description": "TCP address or filesystem UNIX socket for HTTP traffic. If omitted, RoadRunner will not listen for HTTP requests.",
-      "type": "string",
-      "minLength": 1,
+      "description": "One or more TCP addresses or filesystem UNIX sockets for HTTP traffic. Omit or use an empty list to disable plain HTTP.",
+      "oneOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      ],
       "examples": [
         "127.0.0.1:8080",
+        [
+          "127.0.0.1:8080",
+          "[::1]:8080"
+        ],
         ":8080",
         "unix:///path/to/http.sock"
       ]
@@ -323,11 +339,28 @@
       },
       "properties": {
         "address": {
-          "description": "Host address/or port to bind to. Defaults to 127.0.0.1:443.",
-          "type": "string",
+          "description": "One or more host and port pairs to bind for HTTPS. Defaults to 127.0.0.1:443 when omitted or empty.",
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          ],
           "default": "127.0.0.1:443",
           "examples": [
             "127.0.0.1:443",
+            [
+              "127.0.0.1:443",
+              "[::1]:443"
+            ],
             ":8443"
           ]
         },
@@ -445,12 +478,28 @@
       "additionalProperties": false,
       "properties": {
         "address": {
-          "description": "TCP address or filesystem UNIX socket for FCGI requests.",
-          "type": "string",
-          "minLength": 1,
+          "description": "One or more TCP addresses or filesystem UNIX sockets for FCGI requests.",
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          ],
           "examples": [
             "0.0.0.0:9000",
-            "127.0.0.1:9000",
+            [
+              "127.0.0.1:9000",
+              "unix:///path/to/socket.sock"
+            ],
             "localhost:9000",
             "unix:///path/to/socket.sock"
           ]
@@ -498,11 +547,28 @@
       },
       "properties": {
         "address": {
-          "description": "Host and/or port to listen on for HTTP/3.",
-          "type": "string",
-          "minLength": 1,
+          "description": "One or more UDP host and port pairs to listen on for HTTP/3.",
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          ],
           "examples": [
             "127.0.0.1:8080",
+            [
+              "127.0.0.1:8443",
+              "[::1]:8443"
+            ],
             ":8080"
           ]
         },

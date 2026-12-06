@@ -19,15 +19,24 @@ type Config struct {
 	policy proxyproto.ConnPolicyFunc
 }
 
-// InitDefaults validates the TCP address and builds the proxy trust policy.
-func (c *Config) InitDefaults(address string) error {
+// InitDefaults validates TCP addresses and builds the proxy trust policy.
+func (c *Config) InitDefaults(addresses ...string) error {
 	c.policy = nil
-	_, port, err := net.SplitHostPort(strings.TrimPrefix(address, "tcp://"))
-	if err != nil {
-		return fmt.Errorf("requires a TCP listen address: %w", err)
+	if len(addresses) == 0 {
+		return errors.New("requires a TCP listen address")
 	}
-	if _, err = strconv.ParseUint(port, 10, 16); err != nil {
-		return fmt.Errorf("invalid TCP listen port: %w", err)
+	for _, address := range addresses {
+		addr, ok := strings.CutPrefix(address, "tcp://")
+		if !ok && strings.Contains(address, "://") {
+			return fmt.Errorf("requires a TCP listen address: %q", address)
+		}
+		_, port, err := net.SplitHostPort(addr)
+		if err != nil {
+			return fmt.Errorf("requires a TCP listen address: %w", err)
+		}
+		if _, err = strconv.ParseUint(port, 10, 16); err != nil {
+			return fmt.Errorf("invalid TCP listen port: %w", err)
+		}
 	}
 	if len(c.TrustedProxies) == 0 {
 		return errors.New("trusted_proxies must contain at least one IP address or CIDR")

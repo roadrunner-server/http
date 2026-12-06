@@ -13,6 +13,7 @@ import (
 	"github.com/roadrunner-server/http/v6/servers/fcgi"
 	"github.com/roadrunner-server/http/v6/servers/http3"
 	"github.com/roadrunner-server/http/v6/servers/https"
+	"github.com/roadrunner-server/tcplisten"
 )
 
 // stubInternalServer hands out whatever Server() should report so the type
@@ -50,10 +51,10 @@ func TestInitServers_OneServerPerEnabledSection(t *testing.T) {
 		log:     slog.New(slog.DiscardHandler),
 		servers: make([]servers.InternalServer[any], 0, 4),
 		cfg: &config.Config{
-			Address:     "127.0.0.1:8080",
-			SSLConfig:   &https.SSL{Address: "127.0.0.1:8443", Key: "server.key", Cert: "server.crt"},
-			FCGIConfig:  &fcgi.FCGI{Address: "tcp://127.0.0.1:6920"},
-			HTTP3Config: &http3.Config{Address: "127.0.0.1:8444"},
+			Address:     tcplisten.NewAddresses("127.0.0.1:8080"),
+			SSLConfig:   &https.SSL{Address: tcplisten.NewAddresses("127.0.0.1:8443"), Key: "server.key", Cert: "server.crt"},
+			FCGIConfig:  &fcgi.FCGI{Address: tcplisten.NewAddresses("tcp://127.0.0.1:6920")},
+			HTTP3Config: &http3.Config{Address: tcplisten.NewAddresses("127.0.0.1:8444")},
 		},
 	}
 
