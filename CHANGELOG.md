@@ -1,11 +1,11 @@
 # Changelog
 
-## [6.2.0](https://github.com/roadrunner-server/http/compare/v6.1.3...v6.2.0) (2026-12-06)
+## 6.2.0 (2026-12-06)
 
+### 🎯 Core
 
-### Features
-
-* support multiple listen addresses across http servers ([#321](https://github.com/roadrunner-server/http/issues/321)) ([7494447](https://github.com/roadrunner-server/http/commit/7494447274a7d28652ff5fd10e5d09408f0e9912))
+- ✨ **Multi-address binding**: Accept either a single listen address string or a list of addresses across `http.address`, `http.ssl.address`, `http.fcgi.address`, and `http.http3.address`, bind and serve all listeners concurrently, and reject mismatched HTTPS redirect ports. See [PR #321](https://github.com/roadrunner-server/http/pull/321) and [roadrunner#2448](https://github.com/roadrunner-server/roadrunner/issues/2448).
+- 📦 **Dependencies**: Update `github.com/roadrunner-server/tcplisten` to `v1.7.0`.
 
 ## 6.1.3 (2026-12-02)
 
