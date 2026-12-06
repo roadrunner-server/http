@@ -1,5 +1,12 @@
 # Changelog
 
+## [6.2.0](https://github.com/roadrunner-server/http/compare/v6.1.3...v6.2.0) (2026-12-06)
+
+
+### Features
+
+* support multiple listen addresses across http servers ([#321](https://github.com/roadrunner-server/http/issues/321)) ([7494447](https://github.com/roadrunner-server/http/commit/7494447274a7d28652ff5fd10e5d09408f0e9912))
+
 ## 6.1.3 (2026-12-02)
 
 ### 🎯 Core
