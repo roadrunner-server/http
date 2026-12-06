@@ -98,7 +98,7 @@ func (p *Plugin) Init(cfg api.Configurer, log api.Logger, srv api.Server) error 
 	p.stdLog = stdlog.New(NewStdAdapter(p.log), "http_plugin: ", stdlog.Ldate|stdlog.Ltime|stdlog.LUTC)
 	p.mdwr = make(map[string]api.Middleware)
 
-	if !p.cfg.EnableHTTP() && !p.cfg.EnableTLS() && !p.cfg.EnableFCGI() {
+	if !p.cfg.EnableHTTP() && !p.cfg.EnableTLS() && !p.cfg.EnableFCGI() && !p.cfg.EnableHTTP3() {
 		return errors.E(op, errors.Disabled)
 	}
 

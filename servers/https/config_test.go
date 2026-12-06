@@ -7,13 +7,14 @@ import (
 
 	"github.com/roadrunner-server/http/v6/acme"
 	"github.com/roadrunner-server/http/v6/servers/proxyprotocol"
+	"github.com/roadrunner-server/tcplisten"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func TestSSL_Valid1(t *testing.T) {
 	conf := &SSL{
-		Address:  "",
+		Address:  tcplisten.NewAddresses(""),
 		Redirect: false,
 		Key:      "",
 		Cert:     "",
@@ -28,7 +29,7 @@ func TestSSL_Valid1(t *testing.T) {
 
 func TestSSL_Valid2(t *testing.T) {
 	conf := &SSL{
-		Address:  ":hello",
+		Address:  tcplisten.NewAddresses(":hello"),
 		Redirect: false,
 		Key:      "",
 		Cert:     "",
@@ -43,7 +44,7 @@ func TestSSL_Valid2(t *testing.T) {
 
 func TestSSL_Valid3(t *testing.T) {
 	conf := &SSL{
-		Address:  ":555",
+		Address:  tcplisten.NewAddresses(":555"),
 		Redirect: false,
 		Key:      "",
 		Cert:     "",
@@ -58,7 +59,7 @@ func TestSSL_Valid3(t *testing.T) {
 
 func TestSSL_Valid4(t *testing.T) {
 	conf := &SSL{
-		Address:  ":555",
+		Address:  tcplisten.NewAddresses(":555"),
 		Redirect: false,
 		Key:      "../../tests/plugins/http/fixtures/server.key",
 		Cert:     "../../tests/plugins/http/fixtures/server.crt",
@@ -74,7 +75,7 @@ func TestSSL_Valid4(t *testing.T) {
 
 func TestSSL_Valid5(t *testing.T) {
 	conf := &SSL{
-		Address:  "a:b:c",
+		Address:  tcplisten.NewAddresses("a:b:c"),
 		Redirect: false,
 		Key:      "../../../tests/plugins/http/fixtures/server.key",
 		Cert:     "../../../tests/plugins/http/fixtures/server.crt",
@@ -90,7 +91,7 @@ func TestSSL_Valid5(t *testing.T) {
 
 func TestSSL_Valid6(t *testing.T) {
 	conf := &SSL{
-		Address:  ":",
+		Address:  tcplisten.NewAddresses(":"),
 		Redirect: false,
 		Key:      "../../../tests/plugins/http/fixtures/server.key",
 		Cert:     "../../../tests/plugins/http/fixtures/server.crt",
@@ -106,7 +107,7 @@ func TestSSL_Valid6(t *testing.T) {
 
 func TestSSL_Valid7(t *testing.T) {
 	conf := &SSL{
-		Address:  "127.0.0.1:555:1",
+		Address:  tcplisten.NewAddresses("127.0.0.1:555:1"),
 		Redirect: false,
 		Key:      "../../../tests/plugins/http/fixtures/server.key",
 		Cert:     "../../../tests/plugins/http/fixtures/server.crt",
@@ -122,7 +123,7 @@ func TestSSL_Valid7(t *testing.T) {
 
 // Ensures ParseUint enforces 0–65535 (Atoi would have accepted 99999 silently).
 func TestSSL_ValidPortOutOfRange(t *testing.T) {
-	conf := &SSL{Address: ":99999"}
+	conf := &SSL{Address: tcplisten.NewAddresses(":99999")}
 	assert.Error(t, conf.Valid())
 }
 
@@ -130,7 +131,7 @@ func TestSSL_ValidPortOutOfRange(t *testing.T) {
 // Valid() should reach the cert-check step, not fail at the parse step.
 func TestSSL_ValidIPv6ParseOK(t *testing.T) {
 	conf := &SSL{
-		Address: "[::1]:443",
+		Address: tcplisten.NewAddresses("[::1]:443"),
 		Key:     "nonexistent.key",
 		Cert:    "nonexistent.crt",
 	}
@@ -189,11 +190,11 @@ func TestHTTP2_InitDefaults(t *testing.T) {
 func TestSSL_InitDefaultsAddress(t *testing.T) {
 	empty := &SSL{}
 	require.NoError(t, empty.InitDefaults())
-	assert.Equal(t, "127.0.0.1:443", empty.Address)
+	assert.Equal(t, tcplisten.NewAddresses("127.0.0.1:443"), empty.Address)
 
-	explicit := &SSL{Address: "0.0.0.0:8443"}
+	explicit := &SSL{Address: tcplisten.NewAddresses("0.0.0.0:8443")}
 	require.NoError(t, explicit.InitDefaults())
-	assert.Equal(t, "0.0.0.0:8443", explicit.Address)
+	assert.Equal(t, tcplisten.NewAddresses("0.0.0.0:8443"), explicit.Address)
 }
 
 func TestSSL_InitDefaultsACME(t *testing.T) {
@@ -226,7 +227,7 @@ func TestSSL_EnableACME(t *testing.T) {
 // Key exists, so Valid must reach and reject the cert check.
 func TestSSL_ValidCertMissing(t *testing.T) {
 	conf := &SSL{
-		Address: "127.0.0.1:8443",
+		Address: tcplisten.NewAddresses("127.0.0.1:8443"),
 		Key:     writeTestChain(t).key,
 		Cert:    filepath.Join(t.TempDir(), "absent.crt"),
 	}
@@ -240,7 +241,7 @@ func TestSSL_ValidCertMissing(t *testing.T) {
 func TestSSL_ValidRootCAMissing(t *testing.T) {
 	chain := writeTestChain(t)
 	conf := &SSL{
-		Address: "127.0.0.1:8443",
+		Address: tcplisten.NewAddresses("127.0.0.1:8443"),
 		Key:     chain.key,
 		Cert:    chain.cert,
 		RootCA:  filepath.Join(t.TempDir(), "absent.pem"),
@@ -254,7 +255,7 @@ func TestSSL_ValidRootCAMissing(t *testing.T) {
 func TestSSL_ValidFullChain(t *testing.T) {
 	chain := writeTestChain(t)
 	conf := &SSL{
-		Address: "127.0.0.1:8443",
+		Address: tcplisten.NewAddresses("127.0.0.1:8443"),
 		Key:     chain.key,
 		Cert:    chain.cert,
 		RootCA:  chain.rootCA,
@@ -269,10 +270,40 @@ func TestSSL_ValidFullChain(t *testing.T) {
 // stat checks are skipped.
 func TestSSL_ValidACMESkipsCertChecks(t *testing.T) {
 	conf := &SSL{
-		Address: ":8443",
+		Address: tcplisten.NewAddresses(":8443"),
 		Acme:    &acme.Config{Email: "user@example.com", Domains: []string{"example.com"}},
 	}
 
 	require.NoError(t, conf.Valid())
 	assert.Equal(t, "127.0.0.1", conf.host)
+}
+
+func TestSSL_ValidMultipleAddressesAndRedirect(t *testing.T) {
+	chain := writeTestChain(t)
+
+	samePort := &SSL{
+		Address:  tcplisten.NewAddresses("127.0.0.1:8443", "[::1]:8443"),
+		Redirect: true,
+		Key:      chain.key,
+		Cert:     chain.cert,
+	}
+	require.NoError(t, samePort.Valid())
+	assert.Equal(t, 8443, samePort.Port)
+
+	diffPortsNoRedirect := &SSL{
+		Address:  tcplisten.NewAddresses("127.0.0.1:8443", "[::1]:9443"),
+		Redirect: false,
+		Key:      chain.key,
+		Cert:     chain.cert,
+	}
+	require.NoError(t, diffPortsNoRedirect.Valid())
+
+	diffPortsWithRedirect := &SSL{
+		Address:  tcplisten.NewAddresses("127.0.0.1:8443", "[::1]:9443"),
+		Redirect: true,
+		Key:      chain.key,
+		Cert:     chain.cert,
+	}
+	err := diffPortsWithRedirect.Valid()
+	require.ErrorContains(t, err, "redirect requires all http.ssl.address entries to use the same port")
 }

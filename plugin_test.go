@@ -14,6 +14,7 @@ import (
 	"github.com/roadrunner-server/pool/v2/pool"
 	staticPool "github.com/roadrunner-server/pool/v2/pool/static_pool"
 	"github.com/roadrunner-server/pool/v2/worker"
+	"github.com/roadrunner-server/tcplisten"
 )
 
 // stubConfigurer serves a single prepared http config and can be told to fail
@@ -74,7 +75,7 @@ func (p *stubResetPool) Reset(_ context.Context) error { return p.resetErr }
 func (p *stubResetPool) Destroy(_ context.Context)     {}
 
 func servableConfig() *config.Config {
-	return &config.Config{Address: "127.0.0.1:8080"}
+	return &config.Config{Address: tcplisten.NewAddresses("127.0.0.1:8080")}
 }
 
 func TestInit_SectionDisabled(t *testing.T) {
@@ -148,7 +149,7 @@ func TestInit_PopulatesPluginState(t *testing.T) {
 
 func TestInit_FCGIOnlyConfigIsAccepted(t *testing.T) {
 	p := &Plugin{}
-	cfg := &stubConfigurer{has: true, httpCfg: &config.Config{FCGIConfig: &fcgi.FCGI{Address: "tcp://127.0.0.1:6920"}}}
+	cfg := &stubConfigurer{has: true, httpCfg: &config.Config{FCGIConfig: &fcgi.FCGI{Address: tcplisten.NewAddresses("tcp://127.0.0.1:6920")}}}
 
 	if err := p.Init(cfg, stubLoggerProvider{}, &stubWorkerServer{}); err != nil {
 		t.Fatal(err)

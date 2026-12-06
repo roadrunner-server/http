@@ -9,17 +9,21 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"fmt"
+	"io"
 	"log/slog"
 	"math/big"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/roadrunner-server/http/v6/api"
 	"github.com/roadrunner-server/http/v6/servers/proxyprotocol"
+	"github.com/roadrunner-server/tcplisten"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -82,7 +86,7 @@ func newTestChain() (*testChain, error) {
 		KeyUsage:     x509.KeyUsageDigitalSignature,
 		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 		DNSNames:     []string{"localhost"},
-		IPAddresses:  []net.IP{net.ParseIP("127.0.0.1")},
+		IPAddresses:  []net.IP{net.ParseIP("127.0.0.1"), net.IPv6loopback},
 	}
 
 	leafDER, err := x509.CreateCertificate(rand.Reader, leafTemplate, caCert, &leafKey.PublicKey, caKey)
@@ -173,7 +177,7 @@ func TestNewHTTPSServerAuthType(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			https := newTestServer(t, &SSL{
-				Address:  "127.0.0.1:8443",
+				Address:  tcplisten.NewAddresses("127.0.0.1:8443"),
 				Port:     8443,
 				RootCA:   writeTestChain(t).rootCA,
 				AuthType: tt.authType,
@@ -188,7 +192,7 @@ func TestNewHTTPSServerAuthType(t *testing.T) {
 // Without a root CA the client auth block is skipped entirely.
 func TestNewHTTPSServerNoRootCA(t *testing.T) {
 	https := newTestServer(t, &SSL{
-		Address:  "127.0.0.1:8443",
+		Address:  tcplisten.NewAddresses("127.0.0.1:8443"),
 		Port:     8443,
 		AuthType: RequireAndVerifyClientCert,
 	}, nil)
@@ -214,7 +218,7 @@ func TestNewHTTPSServerRootCAErrors(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			srv, err := NewHTTPSServer(http.NotFoundHandler(), &SSL{
-				Address: "127.0.0.1:8443",
+				Address: tcplisten.NewAddresses("127.0.0.1:8443"),
 				Port:    8443,
 				RootCA:  tt.rootCA,
 			}, nil, nil, discardLogger())
@@ -239,7 +243,7 @@ func TestNewHTTPSServerHTTP2(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			https := newTestServer(t, &SSL{Address: "127.0.0.1:8443", Port: 8443}, tt.cfg)
+			https := newTestServer(t, &SSL{Address: tcplisten.NewAddresses("127.0.0.1:8443"), Port: 8443}, tt.cfg)
 
 			assert.Equal(t, tt.wantH2C, tt.cfg.EnableHTTP2())
 			if !tt.wantH2C {
@@ -284,7 +288,7 @@ func TestApplyMiddleware(t *testing.T) {
 
 // A malformed DSN is rejected by the listener factory before anything binds.
 func TestServeBadAddress(t *testing.T) {
-	cfg := &SSL{Address: "invalid://127.0.0.1:8443", Port: 8443}
+	cfg := &SSL{Address: tcplisten.NewAddresses("invalid://127.0.0.1:8443"), Port: 8443}
 
 	srv, err := NewHTTPSServer(http.NotFoundHandler(), cfg, nil, nil, discardLogger())
 	require.NoError(t, err)
@@ -306,7 +310,7 @@ func TestServeClosesListenerOnSetupError(t *testing.T) {
 			address := listener.Addr().String()
 			require.NoError(t, listener.Close())
 
-			cfg := &SSL{Address: address, Cert: "missing.pem", Key: "missing.key"}
+			cfg := &SSL{Address: tcplisten.NewAddresses(address), Cert: "missing.pem", Key: "missing.key"}
 			if mode != "disabled" {
 				cfg.ProxyProtocol = &proxyprotocol.Config{TrustedProxies: []string{"127.0.0.1"}}
 				if mode == "enabled" {
@@ -323,4 +327,87 @@ func TestServeClosesListenerOnSetupError(t *testing.T) {
 			require.NoError(t, listener.Close())
 		})
 	}
+}
+
+func TestServeMultipleAddresses(t *testing.T) {
+	chain := writeTestChain(t)
+	caPEM, err := os.ReadFile(chain.rootCA)
+	require.NoError(t, err)
+	roots := x509.NewCertPool()
+	require.True(t, roots.AppendCertsFromPEM(caPEM))
+
+	addrs := []string{freeTCPAddr(t, "tcp4", "127.0.0.1:0"), freeTCPAddr(t, "tcp4", "127.0.0.1:0")}
+	if hasIPv6Loopback(t) {
+		addrs = append(addrs, freeTCPAddr(t, "tcp6", "[::1]:0"))
+	}
+
+	cfg := &SSL{
+		Address: tcplisten.NewAddresses(addrs...),
+		Cert:    chain.cert,
+		Key:     chain.key,
+	}
+	require.NoError(t, cfg.InitDefaults())
+	require.NoError(t, cfg.Valid())
+
+	srv, err := NewHTTPSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, "ok")
+	}), cfg, &HTTP2{H2C: true, MaxConcurrentStreams: 16}, nil, discardLogger())
+	require.NoError(t, err)
+
+	errCh := make(chan error, 1)
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		errCh <- srv.Serve(nil, nil)
+	})
+	t.Cleanup(func() {
+		srv.Stop()
+		wg.Wait()
+	})
+
+	client := &http.Client{
+		Timeout: 5 * time.Second,
+		Transport: &http.Transport{
+			TLSClientConfig:   &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots},
+			ForceAttemptHTTP2: true,
+		},
+	}
+	t.Cleanup(client.CloseIdleConnections)
+
+	for _, addr := range addrs {
+		require.Eventually(t, func() bool {
+			req, reqErr := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://"+addr, nil)
+			if reqErr != nil {
+				return false
+			}
+			resp, doErr := client.Do(req)
+			if doErr != nil {
+				return false
+			}
+			body, readErr := io.ReadAll(resp.Body)
+			_ = resp.Body.Close()
+			return readErr == nil && resp.StatusCode == http.StatusOK && string(body) == "ok"
+		}, 5*time.Second, 20*time.Millisecond, fmt.Sprintf("https listener %s did not answer", addr))
+	}
+
+	srv.Stop()
+	require.NoError(t, <-errCh)
+}
+
+func freeTCPAddr(t *testing.T, network, address string) string {
+	t.Helper()
+	ln, err := new(net.ListenConfig).Listen(t.Context(), network, address)
+	require.NoError(t, err)
+	addr := ln.Addr().String()
+	require.NoError(t, ln.Close())
+	return addr
+}
+
+func hasIPv6Loopback(t *testing.T) bool {
+	t.Helper()
+	ln, err := new(net.ListenConfig).Listen(t.Context(), "tcp6", "[::1]:0")
+	if err != nil {
+		return false
+	}
+	_ = ln.Close()
+	return true
 }

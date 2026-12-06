@@ -4,8 +4,11 @@ import (
 	stderr "errors"
 	"log"
 	"log/slog"
+	"net"
 	"net/http"
 	"slices"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/roadrunner-server/tcplisten"
@@ -22,7 +25,7 @@ import (
 type Server struct {
 	log           *slog.Logger
 	http          *http.Server
-	address       string
+	addresses     []string
 	unixSocket    *tcplisten.UnixSocketOptions
 	redirect      bool
 	redirectPort  int
@@ -42,7 +45,7 @@ func NewHTTPServer(handler http.Handler, cfg *config.Config, errLog *log.Logger,
 		log:           log,
 		redirect:      redirect,
 		redirectPort:  redirectPort,
-		address:       cfg.Address,
+		addresses:     cfg.Address.Slice(),
 		unixSocket:    cfg.UnixSocket,
 		proxyProtocol: cfg.ProxyProtocol,
 		http: &http.Server{
@@ -65,7 +68,7 @@ func NewHTTPServer(handler http.Handler, cfg *config.Config, errLog *log.Logger,
 	return srv
 }
 
-// Serve is a blocking function
+// Serve is a blocking function.
 func (s *Server) Serve(mdwr map[string]api.Middleware, order []string) error {
 	const op = errors.Op("serveHTTP")
 
@@ -73,28 +76,48 @@ func (s *Server) Serve(mdwr map[string]api.Middleware, order []string) error {
 		applyMiddleware(s.http, mdwr, order, s.log)
 	}
 
-	// apply redirect middleware first (if redirect specified)
+	// Apply redirect middleware first when redirect is enabled.
 	if s.redirect {
 		s.http.Handler = middleware.Redirect(s.http.Handler, s.redirectPort)
 	}
 
-	l, err := tcplisten.CreateListenerWithOptions(s.address, s.unixSocket)
+	raw, err := tcplisten.CreateListenersWithOptions(s.addresses, s.unixSocket)
 	if err != nil {
 		return errors.E(op, err)
 	}
-	defer func() { _ = l.Close() }()
-	listener, err := s.proxyProtocol.Wrap(l)
-	if err != nil {
-		return errors.E(op, err)
+	defer closeListeners(raw)
+
+	listeners := make([]net.Listener, len(raw))
+	for i, l := range raw {
+		listeners[i], err = s.proxyProtocol.Wrap(l)
+		if err != nil {
+			return errors.E(op, err)
+		}
 	}
 
-	s.log.Debug("http server was started", "address", s.address)
-	err = s.http.Serve(listener)
-	if err != nil && !stderr.Is(err, http.ErrServerClosed) {
-		return errors.E(op, err)
-	}
+	s.log.Debug("http server was started", "address", strings.Join(s.addresses, ", "))
 
-	return nil
+	var (
+		wg       sync.WaitGroup
+		errMu    sync.Mutex
+		firstErr error
+	)
+	for _, listener := range listeners {
+		wg.Go(func() {
+			errS := s.http.Serve(listener)
+			if errS != nil && !stderr.Is(errS, http.ErrServerClosed) {
+				errMu.Lock()
+				if firstErr == nil {
+					firstErr = errors.E(op, errS)
+				}
+				errMu.Unlock()
+				_ = s.http.Close()
+			}
+		})
+	}
+	wg.Wait()
+
+	return firstErr
 }
 
 func (s *Server) Server() any {
@@ -105,6 +128,12 @@ func (s *Server) Stop() {
 	err := s.http.Close()
 	if err != nil && !stderr.Is(err, http.ErrServerClosed) {
 		s.log.Error("http shutdown", "error", err)
+	}
+}
+
+func closeListeners(listeners []net.Listener) {
+	for _, l := range listeners {
+		_ = l.Close()
 	}
 }
 
