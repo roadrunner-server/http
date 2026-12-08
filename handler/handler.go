@@ -165,7 +165,13 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		req.Close(h.log, r)
 		h.putReq(req)
 		h.putPld(pld)
-		h.handleError(w, err)
+		// client-supplied values that cannot be encoded (invalid UTF-8 in form values, upload names, URI or
+		// headers) are a bad request, as in request(); any other payload failure stays a server fault.
+		if errors.Is(errors.Encode, err) {
+			http.Error(w, errors.E(op, err).Error(), http.StatusBadRequest)
+		} else {
+			h.handleError(w, err)
+		}
 		h.log.Error(
 			"payload forming error",
 			"start", start,

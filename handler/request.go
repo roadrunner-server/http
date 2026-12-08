@@ -174,7 +174,7 @@ func (r *Request) Payload(p *payload.Payload, sendRawBody bool, req *httpV1proto
 	if r.Uploads != nil {
 		data, err := json.Marshal(r.Uploads)
 		if err != nil {
-			return errors.E(op, err)
+			return errors.E(op, errors.Encode, err)
 		}
 
 		req.Uploads = data
@@ -183,7 +183,7 @@ func (r *Request) Payload(p *payload.Payload, sendRawBody bool, req *httpV1proto
 	var err error
 	p.Context, err = proto.Marshal(req)
 	if err != nil {
-		return errors.E(op, err)
+		return errors.E(op, errors.Encode, err)
 	}
 
 	// if user wanted to get a raw body, just send it
@@ -215,7 +215,7 @@ func (r *Request) Payload(p *payload.Payload, sendRawBody bool, req *httpV1proto
 		case dataTree:
 			err = packDataTree(bdy, p)
 			if err != nil {
-				return errors.E(op, err)
+				return errors.E(op, errors.Encode, err)
 			}
 
 			return nil
@@ -232,7 +232,7 @@ func (r *Request) Payload(p *payload.Payload, sendRawBody bool, req *httpV1proto
 		case dataTree:
 			err = packDataTree(t, p)
 			if err != nil {
-				return errors.E(op, err)
+				return errors.E(op, errors.Encode, err)
 			}
 
 			return nil
