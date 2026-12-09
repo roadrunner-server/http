@@ -1,5 +1,11 @@
 # Changelog
 
+## 6.2.1 (2026-12-09)
+
+### 🎯 Core
+
+- 🐛 **Worker readiness**: Require at least one idle worker in the `Ready` state for `Ready()` checks, keep `Status()` on active workers, and preserve nil-pool guards. See [PR #329](https://github.com/roadrunner-server/http/pull/329) and [roadrunner#2403](https://github.com/roadrunner-server/roadrunner/issues/2403).
+
 ## 6.2.0 (2026-12-06)
 
 ### 🎯 Core
