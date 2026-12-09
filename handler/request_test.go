@@ -332,12 +332,11 @@ func TestPayloadJSON(t *testing.T) {
 		request     Request
 		wantBody    string
 		wantUploads string
-		wantError   bool
 	}{
 		{
 			name:     "form text",
 			request:  Request{Parsed: true, body: dataTree{"field": "<value>"}},
-			wantBody: `{"field":"<value>"}`,
+			wantBody: `{"field":"\u003cvalue\u003e"}`,
 		},
 		{
 			name:     "nested form",
@@ -345,19 +344,20 @@ func TestPayloadJSON(t *testing.T) {
 			wantBody: `{"field":{"nested":["one","two"]}}`,
 		},
 		{
-			name:      "invalid form text",
-			request:   Request{Parsed: true, body: dataTree{"field": "\xff"}},
-			wantError: true,
+			// invalid UTF-8 is replaced with U+FFFD, as encoding/json v1 did
+			name:     "invalid UTF-8 in form value",
+			request:  Request{Parsed: true, body: dataTree{"field": "\xff"}},
+			wantBody: "{\"field\":\"\uFFFD\"}",
 		},
 		{
 			name:        "upload name",
 			request:     Request{Uploads: &Uploads{tree: fileTree{"file": &FileUpload{Name: "<file>.txt"}}}},
-			wantUploads: `{"file":{"name":"<file>.txt","mime":"","size":0,"error":0,"tmpName":""}}`,
+			wantUploads: `{"file":{"name":"\u003cfile\u003e.txt","mime":"","size":0,"error":0,"tmpName":""}}`,
 		},
 		{
-			name:      "invalid upload name",
-			request:   Request{Uploads: &Uploads{tree: fileTree{"file": &FileUpload{Name: "\xff.txt"}}}},
-			wantError: true,
+			name:        "invalid UTF-8 in upload name",
+			request:     Request{Uploads: &Uploads{tree: fileTree{"file": &FileUpload{Name: "\xff.txt"}}}},
+			wantUploads: "{\"file\":{\"name\":\"\uFFFD.txt\",\"mime\":\"\",\"size\":0,\"error\":0,\"tmpName\":\"\"}}",
 		},
 	}
 
@@ -365,12 +365,8 @@ func TestPayloadJSON(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			pld := &payload.Payload{}
 			protoReq := &httpV1proto.Request{}
-			err := tt.request.Payload(pld, false, protoReq)
-			if (err != nil) != tt.wantError {
-				t.Fatalf("Payload() error = %v, want error %v", err, tt.wantError)
-			}
-			if tt.wantError {
-				return
+			if err := tt.request.Payload(pld, false, protoReq); err != nil {
+				t.Fatalf("Payload() error = %v", err)
 			}
 			if string(pld.Body) != tt.wantBody {
 				t.Errorf("Body = %q, want %q", pld.Body, tt.wantBody)
