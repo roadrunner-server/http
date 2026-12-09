@@ -1,5 +1,12 @@
 # Changelog
 
+## [6.2.1](https://github.com/roadrunner-server/http/compare/v6.2.0...v6.2.1) (2026-12-09)
+
+
+### Reverts
+
+* **status:** require ready worker in Ready check ([#329](https://github.com/roadrunner-server/http/issues/329)) ([0c5096a](https://github.com/roadrunner-server/http/commit/0c5096a62a3857df627647c0d996601ee0e34403))
+
 ## 6.2.0 (2026-12-06)
 
 ### 🎯 Core
