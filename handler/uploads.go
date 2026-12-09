@@ -1,6 +1,7 @@
 package handler
 
 import (
+	jsonv1 "encoding/json"
 	"encoding/json/v2"
 	"io"
 	"log/slog"
@@ -37,7 +38,7 @@ type Uploads struct {
 // MarshalJSON marshal tree into JSON.
 func (u *Uploads) MarshalJSON() ([]byte, error) {
 	// Sort map keys so PHP workers receive a consistent key order.
-	return json.Marshal(u.tree, json.Deterministic(true))
+	return json.Marshal(u.tree, jsonv1.DefaultOptionsV1(), json.Deterministic(true))
 }
 
 // Open moves all uploaded files to temp directory, return error in case of issue with temp directory. File errors

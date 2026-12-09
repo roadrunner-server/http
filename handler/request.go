@@ -1,6 +1,7 @@
 package handler
 
 import (
+	jsonv1 "encoding/json"
 	"encoding/json/v2"
 	"fmt"
 	"io"
@@ -172,9 +173,9 @@ func (r *Request) Payload(p *payload.Payload, sendRawBody bool, req *httpV1proto
 	const op = errors.Op("marshal_payload")
 
 	if r.Uploads != nil {
-		data, err := json.Marshal(r.Uploads)
+		data, err := json.Marshal(r.Uploads, jsonv1.DefaultOptionsV1())
 		if err != nil {
-			return errors.E(op, errors.Encode, err)
+			return errors.E(op, err)
 		}
 
 		req.Uploads = data
@@ -183,7 +184,7 @@ func (r *Request) Payload(p *payload.Payload, sendRawBody bool, req *httpV1proto
 	var err error
 	p.Context, err = proto.Marshal(req)
 	if err != nil {
-		return errors.E(op, errors.Encode, err)
+		return errors.E(op, err)
 	}
 
 	// if user wanted to get a raw body, just send it
@@ -215,7 +216,7 @@ func (r *Request) Payload(p *payload.Payload, sendRawBody bool, req *httpV1proto
 		case dataTree:
 			err = packDataTree(bdy, p)
 			if err != nil {
-				return errors.E(op, errors.Encode, err)
+				return errors.E(op, err)
 			}
 
 			return nil
@@ -232,7 +233,7 @@ func (r *Request) Payload(p *payload.Payload, sendRawBody bool, req *httpV1proto
 		case dataTree:
 			err = packDataTree(t, p)
 			if err != nil {
-				return errors.E(op, errors.Encode, err)
+				return errors.E(op, err)
 			}
 
 			return nil
@@ -287,7 +288,7 @@ func packDataTree(t dataTree, p *payload.Payload) error {
 
 	var err error
 	// Sort map keys so PHP workers receive a consistent key order.
-	p.Body, err = json.Marshal(t, json.Deterministic(true))
+	p.Body, err = json.Marshal(t, jsonv1.DefaultOptionsV1(), json.Deterministic(true))
 	if err != nil {
 		return err
 	}
