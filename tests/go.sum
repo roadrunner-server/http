@@ -128,8 +128,8 @@ github.com/roadrunner-server/pool/v2 v2.1.0 h1:asLGZV9dbxD14sZ5t/Eaxf14GUDwqS4xU
 github.com/roadrunner-server/pool/v2 v2.1.0/go.mod h1:UBao66hA43zhBh0rMmPHpcSqYAnGH3+gf15RNvC2TPc=
 github.com/roadrunner-server/resetter/v6 v6.0.0 h1:EIsV+ycJ1309CoyO1NcSNKGzbeRnIhGsQaVP30XxQh0=
 github.com/roadrunner-server/resetter/v6 v6.0.0/go.mod h1:JtohrcwpIM+Hx8b0vn1T3DIn1v4o7XgI6sG8IpAiEdU=
-github.com/roadrunner-server/rpc/v6 v6.0.1 h1:o1ealFjWub3mFHsoBfe+35uvTq+TmRYsdS0SGkVnanI=
-github.com/roadrunner-server/rpc/v6 v6.0.1/go.mod h1:7eA5Hcf2Zt2bDnIpRG1l93cf5AghR/8nu7k75mMUIgA=
+github.com/roadrunner-server/rpc/v6 v6.1.0 h1:eNkepCoLpCSuIH+vTyDC3B6Y2XQ0LivANIFp9Rls8+w=
+github.com/roadrunner-server/rpc/v6 v6.1.0/go.mod h1:gFl0MJweCt2jgd55gBrZeM0vQZltii6N20XLMT6MrD0=
 github.com/roadrunner-server/send/v6 v6.0.0 h1:zmG93lUW4GgUQ8ScUv4KNXoUUyd3aJO0i0dI/AoWxcM=
 github.com/roadrunner-server/send/v6 v6.0.0/go.mod h1:HGDchi8Iddn9laXv3JUPkUoJ7dOejwHSGFocEZOGLHQ=
 github.com/roadrunner-server/server/v6 v6.2.0 h1:nebp8Y2irbFonE5zR/NSN8ijWBOL4zd6g5y8LQw6sDs=
