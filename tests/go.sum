@@ -132,8 +132,8 @@ github.com/roadrunner-server/rpc/v6 v6.0.1 h1:o1ealFjWub3mFHsoBfe+35uvTq+TmRYsdS
 github.com/roadrunner-server/rpc/v6 v6.0.1/go.mod h1:7eA5Hcf2Zt2bDnIpRG1l93cf5AghR/8nu7k75mMUIgA=
 github.com/roadrunner-server/send/v6 v6.0.0 h1:zmG93lUW4GgUQ8ScUv4KNXoUUyd3aJO0i0dI/AoWxcM=
 github.com/roadrunner-server/send/v6 v6.0.0/go.mod h1:HGDchi8Iddn9laXv3JUPkUoJ7dOejwHSGFocEZOGLHQ=
-github.com/roadrunner-server/server/v6 v6.0.0 h1:x5Z8cpy/okUHgTrzNkfHUc5XrmcmTlYgDVYYTgZAmEo=
-github.com/roadrunner-server/server/v6 v6.0.0/go.mod h1:/ejmE3F65H7KepjcsiIGQct2drKboXAGJuIJndMxf0E=
+github.com/roadrunner-server/server/v6 v6.1.0 h1:T1Ovq5ycK3rLjCXeH4QBts6tUz1CBfHRyAf/zVui6is=
+github.com/roadrunner-server/server/v6 v6.1.0/go.mod h1:Njb99msVjioHruLSQHnYRO91h0scqrPZeyFmzNyzMKU=
 github.com/roadrunner-server/static/v6 v6.0.0 h1:FU4bmAO87EwNVvYQ3qs8AOKbv2bGuzRHcdupMyjmB+U=
 github.com/roadrunner-server/static/v6 v6.0.0/go.mod h1:lUrin1DOfAmA/6fQAMtqeGZaaVGO8xhZ1944p9g4mx0=
 github.com/roadrunner-server/tcplisten v1.7.0 h1:CIUy/pARV3I2tUhu5Truc9d/3ukcHNB2XdBUssRzft8=
