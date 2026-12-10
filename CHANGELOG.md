@@ -1,5 +1,13 @@
 # Changelog
 
+## [6.2.2](https://github.com/roadrunner-server/http/compare/v6.2.1...v6.2.2) (2026-12-10)
+
+
+### Bug Fixes
+
+* **http:** keep JSON v1 output for forms and uploads ([19b89ab](https://github.com/roadrunner-server/http/commit/19b89ab555cff59b7a68712798a0c3c808104d5e))
+* **otel:** align semconv v1.45.0 and jaeger propagator v1.48.0 ([#337](https://github.com/roadrunner-server/http/issues/337)) ([6ed39fc](https://github.com/roadrunner-server/http/commit/6ed39fc97b2143d2a189175ef03b918b28616cba))
+
 ## 6.2.1 (2026-12-09)
 
 ### 🎯 Core
