@@ -1,5 +1,13 @@
 # Changelog
 
+## 6.2.2 (2026-12-10)
+
+### 🎯 Core
+
+- 🐛 **Form and upload JSON output**: Keep Go `encoding/json` v1 serialization behavior for parsed forms and uploaded file trees so empty maps and slice formatting match PHP expectations.
+- 🐛 **OpenTelemetry alignment**: Update semantic conventions to `go.opentelemetry.io/otel/semconv/v1.45.0` and bump `go.opentelemetry.io/contrib/propagators/jaeger` to `v1.48.0`. See [PR #337](https://github.com/roadrunner-server/http/pull/337).
+- 📦 **Dependencies**: Update `go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp` to `v0.73.0` and `github.com/roadrunner-server/goridge/v4` to `v4.0.2`. See [PR #328](https://github.com/roadrunner-server/http/pull/328) and [PR #326](https://github.com/roadrunner-server/http/pull/326).
+
 ## 6.2.1 (2026-12-09)
 
 ### 🎯 Core
