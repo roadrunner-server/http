@@ -17,7 +17,7 @@ require (
 	github.com/roadrunner-server/endure/v2 v2.7.2
 	github.com/roadrunner-server/errors v1.6.0
 	github.com/roadrunner-server/goridge/v4 v4.0.2
-	github.com/roadrunner-server/pool/v2 v2.0.1
+	github.com/roadrunner-server/pool/v2 v2.1.0
 	github.com/roadrunner-server/tcplisten v1.7.0
 	github.com/stretchr/testify v1.12.1
 	go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.73.0
@@ -25,7 +25,7 @@ require (
 	go.opentelemetry.io/otel v1.48.0
 	go.opentelemetry.io/otel/trace v1.48.0
 	golang.org/x/net v0.63.0
-	golang.org/x/sys v0.50.0
+	golang.org/x/sys v0.51.0
 	google.golang.org/genproto v0.0.0-20261130183617-828f6ef09496
 	google.golang.org/protobuf v1.36.12
 )
