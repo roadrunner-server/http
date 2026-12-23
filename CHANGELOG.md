@@ -1,11 +1,10 @@
 # Changelog
 
-## [6.2.3](https://github.com/roadrunner-server/http/compare/v6.2.2...v6.2.3) (2026-12-23)
+## 6.2.3 (2026-12-23)
 
+### 🎯 Core
 
-### Miscellaneous Chores
-
-* **release:** prepare v6.2.3 release ([e7bc26b](https://github.com/roadrunner-server/http/commit/e7bc26bdce763824d02a9bcfe6d94739f05d45ea))
+- 📦 **Dependencies**: Update `github.com/quic-go/quic-go` to `v0.67.0`, `github.com/roadrunner-server/pool/v2` to `v2.1.0`, `github.com/mholt/acmez/v3` to `v3.2.0`, `golang.org/x/net` to `v0.65.0`, `golang.org/x/crypto` to `v0.62.0`, `golang.org/x/sys` to `v0.51.0`, `golang.org/x/text` to `v0.45.0`, and the Go toolchain to `go1.27.5`.
 
 ## 6.2.2 (2026-12-10)
 
