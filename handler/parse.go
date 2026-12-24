@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"unicode/utf8"
 )
 
 // MaxLevel defines maximum tree depth for incoming request data and files.
@@ -12,46 +13,42 @@ const MaxLevel = 127
 type dataTree map[string]any
 type fileTree map[string]any
 
-// parsePostForm parses incoming request body into data tree.
-func parsePostForm(r *http.Request) (dataTree, error) {
-	data := make(dataTree, 2)
-
-	if r.PostForm != nil {
-		for k, v := range r.PostForm {
-			err := data.push(k, v)
-			if err != nil {
-				return nil, err
-			}
+// parseFormValues parses incoming form values into a nested data tree.
+func parseFormValues(values map[string][]string) (dataTree, error) {
+	data := make(dataTree, min(len(values), 8))
+	for k, v := range values {
+		if err := data.push(k, v); err != nil {
+			return nil, err
 		}
 	}
 
 	return data, nil
 }
 
-// parseMultipartData parses incoming request body into data tree.
-func parseMultipartData(r *http.Request) (dataTree, error) {
-	data := make(dataTree, 2)
+// parsePostForm parses incoming URL-encoded form values into a data tree.
+func parsePostForm(r *http.Request) (dataTree, error) {
+	return parseFormValues(r.PostForm)
+}
 
-	if r.MultipartForm != nil {
-		for k, v := range r.MultipartForm.Value {
-			err := data.push(k, v)
-			if err != nil {
-				return nil, err
-			}
-		}
+// parseMultipartData parses incoming multipart form values into a data tree.
+func parseMultipartData(r *http.Request) (dataTree, error) {
+	if r.MultipartForm == nil {
+		return make(dataTree), nil
 	}
 
-	return data, nil
+	return parseFormValues(r.MultipartForm.Value)
 }
 
 // pushes value into data tree.
 func (dt dataTree) push(k string, v []string) error {
-	keys := fetchIndexes(k)
-	if len(keys) <= MaxLevel {
-		return mount(dt, keys, v, dataLeaf)
+	var buf [8]string
+	keys, ok := appendIndexes(buf[:0], k, MaxLevel)
+	if !ok {
+		return nil
 	}
 
-	return nil
+	empty := len(v) == 0 || (len(v) == 1 && v[0] == "")
+	return mount(dt, keys, v, empty, dataLeaf)
 }
 
 func invalidMultipleValuesErr(key string) error {
@@ -64,87 +61,53 @@ func invalidMultipleValuesErr(key string) error {
 func dataLeaf(v []string) any      { return v[len(v)-1] }
 func fileLeaf(v []*FileUpload) any { return v[0] }
 
-// mount walks the key path iteratively, creating intermediate nodes as needed,
-// and stores the value at the terminal position.
+// mount walks the key path iteratively, creates intermediate maps when it descends,
+// and writes the leaf value directly.
 //
-// This handles the edge case where a bare key like "options" arrives with an
-// empty value alongside "options[0][name]" with real data. Without ignoring
-// the empty value, the whole nested array would be lost. See prepareTreeNode
-// for the conflict-resolution logic.
+// An empty bare key such as "options" is ignored when nested keys such as
+// "options[0][name]" carry data, which keeps the nested array intact.
 func mount[T dataTree | fileTree, V []string | []*FileUpload](
-	tree T, keys []string, v V, leafVal func(V) any,
+	tree T, keys []string, v V, incomingEmpty bool, leafVal func(V) any,
 ) error {
-	for len(keys) > 0 {
-		done, err := prepareTreeNode(tree, keys, v)
-		if err != nil {
-			return err
-		}
-		if done {
-			return nil
-		}
-
-		// non-associated array (e.g., name[])
-		if len(keys) == 2 && keys[1] == "" {
-			tree[keys[0]] = v
-			return nil
-		}
-		// leaf node
-		if len(keys) == 1 {
-			if len(v) > 0 {
-				tree[keys[0]] = leafVal(v)
-			} else {
-				tree[keys[0]] = v
+	for len(keys) > 1 && (len(keys) != 2 || keys[1] != "") {
+		k := keys[0]
+		if existing, exists := tree[k]; exists {
+			if next, isBranch := existing.(T); isBranch {
+				tree = next
+				keys = keys[1:]
+				continue
 			}
-			return nil
+			if !isDataEmpty(existing) {
+				return invalidMultipleValuesErr(k)
+			}
 		}
 
-		// descend into child map
-		next, ok := tree[keys[0]].(T)
-		if !ok {
-			tree[keys[0]] = make(T, 1)
-			next = tree[keys[0]].(T)
-		}
+		next := make(T, 1)
+		tree[k] = next
 		tree = next
 		keys = keys[1:]
 	}
+
+	k := keys[0]
+	if existing, exists := tree[k]; exists {
+		if _, isBranch := existing.(T); isBranch {
+			if incomingEmpty {
+				return nil
+			}
+			return invalidMultipleValuesErr(k)
+		}
+		if !isDataEmpty(existing) && incomingEmpty {
+			return nil
+		}
+	}
+
+	if len(keys) == 1 && len(v) > 0 {
+		tree[k] = leafVal(v)
+	} else {
+		tree[k] = v
+	}
+
 	return nil
-}
-
-func prepareTreeNode[T dataTree | fileTree, V []string | []*FileUpload](
-	tree T, keys []string, v V,
-) (done bool, err error) {
-	existing, exists := tree[keys[0]]
-	if !exists {
-		tree[keys[0]] = make(T)
-		return false, nil
-	}
-
-	_, isBranch := existing.(T)
-	existingEmpty := isDataEmpty(existing)
-	incomingEmpty := isDataEmpty(v)
-	isLeaf := len(keys) == 1 || (len(keys) == 2 && keys[1] == "")
-
-	switch {
-	case !isBranch && existingEmpty && !incomingEmpty:
-		// empty leaf → incoming has data: replace with fresh node
-		tree[keys[0]] = make(T)
-		return false, nil
-	case !isBranch && !existingEmpty && len(keys) > 1 && len(keys[1]) > 0:
-		// non-empty leaf vs incoming branch: conflict
-		return true, invalidMultipleValuesErr(keys[0])
-	case !isBranch && !existingEmpty && incomingEmpty:
-		// non-empty leaf vs empty incoming: keep existing
-		return true, nil
-	case isBranch && isLeaf && !incomingEmpty:
-		// branch vs incoming non-empty scalar: conflict
-		return true, invalidMultipleValuesErr(keys[0])
-	case isBranch && isLeaf && incomingEmpty:
-		// branch vs empty incoming leaf: ignore
-		return true, nil
-	default:
-		// continue descent (branch→branch, empty→empty, or leaf overwrite)
-		return false, nil
-	}
 }
 
 func isDataEmpty(v any) bool {
@@ -164,7 +127,7 @@ func isDataEmpty(v any) bool {
 func parseUploads(r *http.Request, uid, gid int) (*Uploads, error) {
 	u := &Uploads{
 		tree: make(fileTree),
-		list: make([]*FileUpload, 0),
+		list: make([]*FileUpload, 0, len(r.MultipartForm.File)),
 	}
 
 	for k, v := range r.MultipartForm.File {
@@ -174,8 +137,7 @@ func parseUploads(r *http.Request, uid, gid int) (*Uploads, error) {
 		}
 
 		u.list = append(u.list, files...)
-		err := u.tree.push(k, files)
-		if err != nil {
+		if err := u.tree.push(k, files); err != nil {
 			return nil, err
 		}
 	}
@@ -185,48 +147,84 @@ func parseUploads(r *http.Request, uid, gid int) (*Uploads, error) {
 
 // pushes new file upload into its proper place.
 func (ft fileTree) push(k string, v []*FileUpload) error {
-	keys := fetchIndexes(k)
-	if len(keys) <= MaxLevel {
-		return mount(ft, keys, v, fileLeaf)
+	var buf [8]string
+	keys, ok := appendIndexes(buf[:0], k, MaxLevel)
+	if !ok {
+		return nil
 	}
-	return nil
+
+	empty := len(v) == 0 || (len(v) == 1 && v[0] == nil)
+	return mount(ft, keys, v, empty, fileLeaf)
 }
 
-// fetchIndexes parses a PHP-style bracket-notation field name into key segments.
-// e.g. "key[sub][idx]" → ["key", "sub", "idx"], "key[]" → ["key", ""]
-func fetchIndexes(s string) []string {
-	const (
-		stNormal = iota // building current segment outside brackets
-		stOpen          // just saw '['
-		stClose         // just saw ']'
-	)
+// appendIndexes appends PHP-style bracket-notation key segments from s to dst.
+// Spaces inside a segment stay intact, and only ASCII spaces (' ') around segments
+// and brackets are trimmed. Invalid UTF-8 bytes are replaced one-for-one with U+FFFD.
+// When limit is positive, it stops and returns ok=false when the segment count exceeds limit.
+func appendIndexes(dst []string, s string, limit int) ([]string, bool) {
+	base := len(dst)
+	n := len(s)
+	i := 0
 
-	keys := make([]string, 0, 4)
-	var buf strings.Builder
-	state := stNormal
-
-	for _, c := range s {
-		switch c {
-		case ' ':
-			continue
-		case '[':
-			if state == stNormal {
-				keys = append(keys, buf.String())
-				buf.Reset()
-			}
-			state = stOpen
-		case ']':
-			keys = append(keys, buf.String())
-			buf.Reset()
-			state = stClose
-		default:
-			buf.WriteRune(c)
-			state = stNormal
+	for i < n {
+		for i < n && s[i] == ' ' {
+			i++
 		}
+		if i == n {
+			break
+		}
+
+		if s[i] == '[' {
+			i++
+			for i < n && s[i] == '[' {
+				i++
+			}
+			if len(dst) == base {
+				dst = append(dst, "")
+			}
+			continue
+		}
+
+		if limit > 0 && len(dst)-base >= limit {
+			return dst, false
+		}
+
+		if s[i] == ']' {
+			i++
+			dst = append(dst, "")
+			continue
+		}
+
+		start := i
+		for i < n && s[i] != '[' && s[i] != ']' {
+			i++
+		}
+		end := i
+		for end > start && s[end-1] == ' ' {
+			end--
+		}
+		seg := s[start:end]
+		if !utf8.ValidString(seg) {
+			seg = replaceInvalidUTF8(seg)
+		}
+		if i < n {
+			i++
+		}
+		dst = append(dst, seg)
 	}
 
-	if buf.Len() > 0 || len(keys) == 0 {
-		keys = append(keys, buf.String())
+	if len(dst) == base {
+		dst = append(dst, "")
 	}
-	return keys
+
+	return dst, true
+}
+
+func replaceInvalidUTF8(s string) string {
+	var b strings.Builder
+	b.Grow(len(s))
+	for _, r := range s {
+		b.WriteRune(r)
+	}
+	return b.String()
 }
