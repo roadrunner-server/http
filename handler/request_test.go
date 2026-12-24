@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
 	httpV1proto "github.com/roadrunner-server/api-go/v6/http/v1"
 	"github.com/roadrunner-server/pool/v2/payload"
 )
@@ -212,6 +213,137 @@ func TestRequest_MultipartParsed_FillsUploadsAndTree(t *testing.T) {
 	}
 	if !req.Parsed {
 		t.Error("Parsed is false, parsed multipart must set it")
+	}
+}
+
+func multipartFieldsRequest(t *testing.T, fields [][2]string) *http.Request {
+	t.Helper()
+
+	var buf bytes.Buffer
+	w := multipart.NewWriter(&buf)
+	for _, f := range fields {
+		if err := w.WriteField(f[0], f[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", &buf)
+	r.Header.Set("Content-Type", w.FormDataContentType())
+	return r
+}
+
+func TestRequest_FormKeysPreserveInternalSpaces(t *testing.T) {
+	tests := []struct {
+		name        string
+		buildReq    func(t *testing.T) *http.Request
+		wantTree    dataTree
+		wantBody    string
+		wantUpload  string
+		checkUpload bool
+	}{
+		{
+			name: "multipart scalar field preserves space",
+			buildReq: func(t *testing.T) *http.Request {
+				return multipartFieldsRequest(t, [][2]string{{"map[First Name]", "first_name"}})
+			},
+			wantTree: dataTree{"map": dataTree{"First Name": "first_name"}},
+			wantBody: `{"map":{"First Name":"first_name"}}`,
+		},
+		{
+			name: "multipart trimmed outer spaces and double internal space",
+			buildReq: func(t *testing.T) *http.Request {
+				return multipartFieldsRequest(t, [][2]string{
+					{"map[ First Name ]", "trimmed"},
+					{"map[First  Name]", "double"},
+					{"first name", "flat"},
+				})
+			},
+			wantTree: dataTree{
+				"first name": "flat",
+				"map": dataTree{
+					"First Name":  "trimmed",
+					"First  Name": "double",
+				},
+			},
+			wantBody: `{"first name":"flat","map":{"First  Name":"double","First Name":"trimmed"}}`,
+		},
+		{
+			name: "multipart array push preserves space in parent key",
+			buildReq: func(t *testing.T) *http.Request {
+				return multipartFieldsRequest(t, [][2]string{
+					{"map[First Name][]", "a"},
+					{"map[First Name][]", "b"},
+				})
+			},
+			wantTree: dataTree{"map": dataTree{"First Name": []string{"a", "b"}}},
+			wantBody: `{"map":{"First Name":["a","b"]}}`,
+		},
+		{
+			name: "multipart file upload preserves space in key",
+			buildReq: func(t *testing.T) *http.Request {
+				raw, ct := multipartBody(t, "files[First Name]", "doc.txt", "hello")
+				r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", strings.NewReader(raw))
+				r.Header.Set("Content-Type", ct)
+				return r
+			},
+			wantTree:    dataTree{"field": "value"},
+			wantBody:    `{"field":"value"}`,
+			wantUpload:  `{"files":{"First Name":{"name":"doc.txt","mime":"application/octet-stream","size":0,"error":0,"tmpName":""}}}`,
+			checkUpload: true,
+		},
+		{
+			name: "urlencoded form with plus-encoded space preserves space",
+			buildReq: func(t *testing.T) *http.Request {
+				r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", strings.NewReader("map[First+Name]=first_name"))
+				r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+				return r
+			},
+			wantTree: dataTree{"map": dataTree{"First Name": "first_name"}},
+			wantBody: `{"map":{"First Name":"first_name"}}`,
+		},
+		{
+			name: "urlencoded form with percent-encoded space preserves space",
+			buildReq: func(t *testing.T) *http.Request {
+				r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", strings.NewReader("map[First%20Name]=first_name"))
+				r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+				return r
+			},
+			wantTree: dataTree{"map": dataTree{"First Name": "first_name"}},
+			wantBody: `{"map":{"First Name":"first_name"}}`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := tt.buildReq(t)
+			req := newPSRRequest(r)
+			if err := request(r, req, 0, 0, false); err != nil {
+				t.Fatalf("request() error = %v", err)
+			}
+
+			tree, ok := req.body.(dataTree)
+			if !ok {
+				t.Fatalf("body is %T, want dataTree", req.body)
+			}
+			if diff := cmp.Diff(tt.wantTree, tree); diff != "" {
+				t.Errorf("dataTree mismatch (-want +got):\n%s", diff)
+			}
+
+			pld := &payload.Payload{}
+			protoReq := &httpV1proto.Request{}
+			if err := req.Payload(pld, false, protoReq); err != nil {
+				t.Fatalf("Payload() error = %v", err)
+			}
+			if string(pld.Body) != tt.wantBody {
+				t.Errorf("Body = %q, want %q", pld.Body, tt.wantBody)
+			}
+			if tt.checkUpload && string(protoReq.GetUploads()) != tt.wantUpload {
+				t.Errorf("Uploads JSON = %q, want %q", protoReq.GetUploads(), tt.wantUpload)
+			}
+		})
 	}
 }
 
