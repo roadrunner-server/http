@@ -6,21 +6,21 @@ toolchain go1.27.5
 
 require (
 	github.com/quic-go/quic-go v0.67.0
-	github.com/roadrunner-server/config/v6 v6.0.1
+	github.com/roadrunner-server/config/v6 v6.0.2
 	github.com/roadrunner-server/context v1.4.0
 	github.com/roadrunner-server/endure/v2 v2.7.2
-	github.com/roadrunner-server/fileserver/v6 v6.2.0
+	github.com/roadrunner-server/fileserver/v6 v6.2.1
 	github.com/roadrunner-server/goridge/v4 v4.0.2
 	github.com/roadrunner-server/gzip/v6 v6.0.0
 	github.com/roadrunner-server/headers/v6 v6.0.0
-	github.com/roadrunner-server/http/v6 v6.2.2
-	github.com/roadrunner-server/informer/v6 v6.0.0
+	github.com/roadrunner-server/http/v6 v6.2.3
+	github.com/roadrunner-server/informer/v6 v6.0.1
 	github.com/roadrunner-server/logger/v6 v6.0.1
 	github.com/roadrunner-server/pool/v2 v2.1.0
 	github.com/roadrunner-server/resetter/v6 v6.0.0
 	github.com/roadrunner-server/rpc/v6 v6.1.0
 	github.com/roadrunner-server/send/v6 v6.0.0
-	github.com/roadrunner-server/server/v6 v6.2.0
+	github.com/roadrunner-server/server/v6 v6.2.1
 	github.com/roadrunner-server/static/v6 v6.0.0
 	github.com/stretchr/testify v1.12.1
 	github.com/yookoala/gofast v0.8.0
@@ -63,10 +63,10 @@ require (
 	github.com/pires/go-proxyproto v0.16.0 // indirect
 	github.com/prometheus/client_golang v1.25.0 // indirect
 	github.com/prometheus/client_model v0.6.3 // indirect
-	github.com/prometheus/common v0.74.0 // indirect
+	github.com/prometheus/common v0.75.0 // indirect
 	github.com/prometheus/procfs v0.23.0 // indirect
 	github.com/quic-go/qpack v0.6.0 // indirect
-	github.com/roadrunner-server/api-go/v6 v6.1.0 // indirect
+	github.com/roadrunner-server/api-go/v6 v6.1.1 // indirect
 	github.com/roadrunner-server/api-plugins/v6 v6.0.0 // indirect
 	github.com/roadrunner-server/errors v1.6.0 // indirect
 	github.com/roadrunner-server/events v1.1.0 // indirect
