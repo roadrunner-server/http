@@ -1,5 +1,16 @@
 # Changelog
 
+## [6.2.4](https://github.com/roadrunner-server/http/compare/v6.2.3...v6.2.4) (2026-12-24)
+
+
+### Bug Fixes
+
+* **handler:** enforce depth limit before UTF-8 normalization ([149a1ae](https://github.com/roadrunner-server/http/commit/149a1aecfd83a1476a81e90cbd666b94144fb50d))
+* **handler:** normalize invalid UTF-8 keys and enforce mount conflict check ([a5e94d5](https://github.com/roadrunner-server/http/commit/a5e94d59d9e79018dab986bc1fcf86d38f89fdbc))
+* **handler:** preserve internal spaces in form keys and rewrite parser ([121c6c6](https://github.com/roadrunner-server/http/commit/121c6c6fbf4710a96ec10150e06f32b309914c5f))
+* **handler:** preserve internal spaces in form keys and rewrite parser ([121c6c6](https://github.com/roadrunner-server/http/commit/121c6c6fbf4710a96ec10150e06f32b309914c5f))
+* **handler:** preserve internal spaces in form keys and rewrite parser ([8c8d60b](https://github.com/roadrunner-server/http/commit/8c8d60b13dbcbbfcd5016498bf1ca01d493d0af3))
+
 ## 6.2.3 (2026-12-23)
 
 ### 🎯 Core
