@@ -237,20 +237,20 @@ func multipartFieldsRequest(t *testing.T, fields [][2]string) *http.Request {
 
 func TestRequest_FormKeysPreserveInternalSpaces(t *testing.T) {
 	tests := []struct {
-		name        string
-		buildReq    func(t *testing.T) *http.Request
-		wantTree    dataTree
-		wantBody    string
-		wantUpload  string
-		checkUpload bool
+		name       string
+		buildReq   func(t *testing.T) *http.Request
+		wantTree   dataTree
+		wantBody   string
+		wantUpload string
 	}{
 		{
 			name: "multipart scalar field preserves space",
 			buildReq: func(t *testing.T) *http.Request {
 				return multipartFieldsRequest(t, [][2]string{{"map[First Name]", "first_name"}})
 			},
-			wantTree: dataTree{"map": dataTree{"First Name": "first_name"}},
-			wantBody: `{"map":{"First Name":"first_name"}}`,
+			wantTree:   dataTree{"map": dataTree{"First Name": "first_name"}},
+			wantBody:   `{"map":{"First Name":"first_name"}}`,
+			wantUpload: "{}",
 		},
 		{
 			name: "multipart trimmed outer spaces and double internal space",
@@ -268,7 +268,8 @@ func TestRequest_FormKeysPreserveInternalSpaces(t *testing.T) {
 					"First  Name": "double",
 				},
 			},
-			wantBody: `{"first name":"flat","map":{"First  Name":"double","First Name":"trimmed"}}`,
+			wantBody:   `{"first name":"flat","map":{"First  Name":"double","First Name":"trimmed"}}`,
+			wantUpload: "{}",
 		},
 		{
 			name: "multipart array push preserves space in parent key",
@@ -278,8 +279,9 @@ func TestRequest_FormKeysPreserveInternalSpaces(t *testing.T) {
 					{"map[First Name][]", "b"},
 				})
 			},
-			wantTree: dataTree{"map": dataTree{"First Name": []string{"a", "b"}}},
-			wantBody: `{"map":{"First Name":["a","b"]}}`,
+			wantTree:   dataTree{"map": dataTree{"First Name": []string{"a", "b"}}},
+			wantBody:   `{"map":{"First Name":["a","b"]}}`,
+			wantUpload: "{}",
 		},
 		{
 			name: "multipart file upload preserves space in key",
@@ -289,10 +291,34 @@ func TestRequest_FormKeysPreserveInternalSpaces(t *testing.T) {
 				r.Header.Set("Content-Type", ct)
 				return r
 			},
-			wantTree:    dataTree{"field": "value"},
-			wantBody:    `{"field":"value"}`,
-			wantUpload:  `{"files":{"First Name":{"name":"doc.txt","mime":"application/octet-stream","size":0,"error":0,"tmpName":""}}}`,
-			checkUpload: true,
+			wantTree: dataTree{"field": "value"},
+			wantBody: `{"field":"value"}`,
+			// request() does not call req.Open(), so size remains 0 here.
+			wantUpload: `{"files":{"First Name":{"name":"doc.txt","mime":"application/octet-stream","size":0,"error":0,"tmpName":""}}}`,
+		},
+		{
+			name: "multipart file upload trims outer spaces in key",
+			buildReq: func(t *testing.T) *http.Request {
+				raw, ct := multipartBody(t, "files[ First Name ]", "doc.txt", "hello")
+				r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", strings.NewReader(raw))
+				r.Header.Set("Content-Type", ct)
+				return r
+			},
+			wantTree:   dataTree{"field": "value"},
+			wantBody:   `{"field":"value"}`,
+			wantUpload: `{"files":{"First Name":{"name":"doc.txt","mime":"application/octet-stream","size":0,"error":0,"tmpName":""}}}`,
+		},
+		{
+			name: "multipart file upload array preserves space in parent key",
+			buildReq: func(t *testing.T) *http.Request {
+				raw, ct := multipartBody(t, "files[First Name][]", "doc.txt", "hello")
+				r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", strings.NewReader(raw))
+				r.Header.Set("Content-Type", ct)
+				return r
+			},
+			wantTree:   dataTree{"field": "value"},
+			wantBody:   `{"field":"value"}`,
+			wantUpload: `{"files":{"First Name":[{"name":"doc.txt","mime":"application/octet-stream","size":0,"error":0,"tmpName":""}]}}`,
 		},
 		{
 			name: "urlencoded form with plus-encoded space preserves space",
@@ -313,6 +339,16 @@ func TestRequest_FormKeysPreserveInternalSpaces(t *testing.T) {
 			},
 			wantTree: dataTree{"map": dataTree{"First Name": "first_name"}},
 			wantBody: `{"map":{"First Name":"first_name"}}`,
+		},
+		{
+			name: "urlencoded invalid UTF-8 keys normalize to replacement rune",
+			buildReq: func(t *testing.T) *http.Request {
+				r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", strings.NewReader("%FF[first]=Alice&%FE[last]=Smith"))
+				r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+				return r
+			},
+			wantTree: dataTree{"\uFFFD": dataTree{"first": "Alice", "last": "Smith"}},
+			wantBody: "{\"\uFFFD\":{\"first\":\"Alice\",\"last\":\"Smith\"}}",
 		},
 	}
 
@@ -340,8 +376,83 @@ func TestRequest_FormKeysPreserveInternalSpaces(t *testing.T) {
 			if string(pld.Body) != tt.wantBody {
 				t.Errorf("Body = %q, want %q", pld.Body, tt.wantBody)
 			}
-			if tt.checkUpload && string(protoReq.GetUploads()) != tt.wantUpload {
+			if string(protoReq.GetUploads()) != tt.wantUpload {
 				t.Errorf("Uploads JSON = %q, want %q", protoReq.GetUploads(), tt.wantUpload)
+			}
+		})
+	}
+}
+
+func TestRequest_SpacedKeyAndUTF8Conflicts(t *testing.T) {
+	tests := []struct {
+		name     string
+		buildReq func(t *testing.T) *http.Request
+		wantErr  string
+	}{
+		{
+			name: "multipart trimmed spaced keys conflict",
+			buildReq: func(t *testing.T) *http.Request {
+				return multipartFieldsRequest(t, [][2]string{
+					{"map[First Name]", "1"},
+					{"map[ First Name ][sub]", "2"},
+				})
+			},
+			wantErr: "invalid multiple values to key 'First Name' in tree",
+		},
+		{
+			name: "urlencoded plus and percent spaces conflict",
+			buildReq: func(t *testing.T) *http.Request {
+				r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", strings.NewReader("map[First+Name]=1&map[First%20Name][sub]=2"))
+				r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+				return r
+			},
+			wantErr: "invalid multiple values to key 'First Name' in tree",
+		},
+		{
+			name: "multipart upload trimmed spaced keys conflict",
+			buildReq: func(t *testing.T) *http.Request {
+				var buf bytes.Buffer
+				w := multipart.NewWriter(&buf)
+				for _, field := range []string{"files[First Name]", "files[ First Name ][sub]"} {
+					fw, err := w.CreateFormFile(field, "doc.txt")
+					if err != nil {
+						t.Fatal(err)
+					}
+					if _, err = fw.Write([]byte("x")); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if err := w.Close(); err != nil {
+					t.Fatal(err)
+				}
+
+				r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", &buf)
+				r.Header.Set("Content-Type", w.FormDataContentType())
+				return r
+			},
+			wantErr: "invalid multiple values to key 'First Name' in tree",
+		},
+		{
+			name: "urlencoded distinct invalid UTF-8 keys collide after replacement",
+			buildReq: func(t *testing.T) *http.Request {
+				r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", strings.NewReader("%FE=1&%FF[b]=2"))
+				r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+				return r
+			},
+			wantErr: "invalid multiple values to key '\uFFFD' in tree",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := tt.buildReq(t)
+			req := newPSRRequest(r)
+			err := request(r, req, 0, 0, false)
+			if err == nil {
+				t.Fatalf("request() error = nil, want containing %q", tt.wantErr)
+			}
+			if !strings.Contains(err.Error(), tt.wantErr) {
+				t.Errorf("request() error = %q, want containing %q", err, tt.wantErr)
 			}
 		})
 	}

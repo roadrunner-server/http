@@ -3,6 +3,8 @@ package handler
 import (
 	"fmt"
 	"net/http"
+	"strings"
+	"unicode/utf8"
 )
 
 // MaxLevel defines maximum tree depth for incoming request data and files.
@@ -13,10 +15,6 @@ type fileTree map[string]any
 
 // parseFormValues parses incoming form values into a nested data tree.
 func parseFormValues(values map[string][]string) (dataTree, error) {
-	if len(values) == 0 {
-		return make(dataTree), nil
-	}
-
 	data := make(dataTree, min(len(values), 8))
 	for k, v := range values {
 		if err := data.push(k, v); err != nil {
@@ -80,12 +78,7 @@ func mount[T dataTree | fileTree, V []string | []*FileUpload](
 				continue
 			}
 			if !isDataEmpty(existing) {
-				if len(keys[1]) > 0 {
-					return invalidMultipleValuesErr(k)
-				}
-				if incomingEmpty {
-					return nil
-				}
+				return invalidMultipleValuesErr(k)
 			}
 		}
 
@@ -164,15 +157,9 @@ func (ft fileTree) push(k string, v []*FileUpload) error {
 	return mount(ft, keys, v, empty, fileLeaf)
 }
 
-// fetchIndexes parses a PHP-style bracket-notation field name into key segments.
-// Example: "key[sub][idx]" produces ["key", "sub", "idx"], and "key[]" produces ["key", ""].
-// Spaces inside a segment stay intact, and spaces around segments and brackets are trimmed.
-func fetchIndexes(s string) []string {
-	keys, _ := appendIndexes(make([]string, 0, 4), s, 0)
-	return keys
-}
-
 // appendIndexes appends PHP-style bracket-notation key segments from s to dst.
+// Spaces inside a segment stay intact, and only ASCII spaces (' ') around segments
+// and brackets are trimmed. Invalid UTF-8 bytes are replaced one-for-one with U+FFFD.
 // When limit is positive, it stops and returns ok=false when the segment count exceeds limit.
 func appendIndexes(dst []string, s string, limit int) ([]string, bool) {
 	base := len(dst)
@@ -209,6 +196,9 @@ func appendIndexes(dst []string, s string, limit int) ([]string, bool) {
 				end--
 			}
 			seg = s[start:end]
+			if !utf8.ValidString(seg) {
+				seg = replaceInvalidUTF8(seg)
+			}
 			if i < n {
 				i++
 			}
@@ -225,4 +215,15 @@ func appendIndexes(dst []string, s string, limit int) ([]string, bool) {
 	}
 
 	return dst, true
+}
+
+func replaceInvalidUTF8(s string) string {
+	var b strings.Builder
+	b.Grow(len(s))
+	for i := 0; i < len(s); {
+		r, size := utf8.DecodeRuneInString(s[i:])
+		b.WriteRune(r)
+		i += size
+	}
+	return b.String()
 }
