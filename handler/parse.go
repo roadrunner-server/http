@@ -175,8 +175,7 @@ func appendIndexes(dst []string, s string, limit int) ([]string, bool) {
 		}
 
 		var seg string
-		switch s[i] {
-		case '[':
+		if s[i] == '[' {
 			i++
 			for i < n && s[i] == '[' {
 				i++
@@ -184,29 +183,31 @@ func appendIndexes(dst []string, s string, limit int) ([]string, bool) {
 			if len(dst) != base {
 				continue
 			}
-		case ']':
-			i++
-		default:
-			start := i
-			for i < n && s[i] != '[' && s[i] != ']' {
+		} else {
+			if limit > 0 && len(dst)-base >= limit {
+				return dst, false
+			}
+			if s[i] == ']' {
 				i++
-			}
-			end := i
-			for end > start && s[end-1] == ' ' {
-				end--
-			}
-			seg = s[start:end]
-			if !utf8.ValidString(seg) {
-				seg = replaceInvalidUTF8(seg)
-			}
-			if i < n {
-				i++
+			} else {
+				start := i
+				for i < n && s[i] != '[' && s[i] != ']' {
+					i++
+				}
+				end := i
+				for end > start && s[end-1] == ' ' {
+					end--
+				}
+				seg = s[start:end]
+				if !utf8.ValidString(seg) {
+					seg = replaceInvalidUTF8(seg)
+				}
+				if i < n {
+					i++
+				}
 			}
 		}
 
-		if limit > 0 && len(dst)-base >= limit {
-			return dst, false
-		}
 		dst = append(dst, seg)
 	}
 
@@ -220,10 +221,8 @@ func appendIndexes(dst []string, s string, limit int) ([]string, bool) {
 func replaceInvalidUTF8(s string) string {
 	var b strings.Builder
 	b.Grow(len(s))
-	for i := 0; i < len(s); {
-		r, size := utf8.DecodeRuneInString(s[i:])
+	for _, r := range s {
 		b.WriteRune(r)
-		i += size
 	}
 	return b.String()
 }

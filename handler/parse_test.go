@@ -131,6 +131,46 @@ func TestAppendIndexes_NonEmptyDstAndLimit(t *testing.T) {
 			want:   []string{"prefix", "a", "b", "c"},
 			wantOK: false,
 		},
+		{
+			name:   "empty input with non-empty dst and limit one appends empty segment",
+			dst:    []string{"prefix"},
+			in:     "",
+			limit:  1,
+			want:   []string{"prefix", ""},
+			wantOK: true,
+		},
+		{
+			name:   "leading consecutive open brackets with non-empty dst keeps empty root",
+			dst:    []string{"prefix"},
+			in:     "[[a]",
+			limit:  2,
+			want:   []string{"prefix", "", "a"},
+			wantOK: true,
+		},
+		{
+			name:   "limit overflow on closing bracket token stops at limit",
+			dst:    []string{"prefix"},
+			in:     "a[b][c][]",
+			limit:  3,
+			want:   []string{"prefix", "a", "b", "c"},
+			wantOK: false,
+		},
+		{
+			name:   "empty brackets overflow at limit one",
+			dst:    nil,
+			in:     "[]",
+			limit:  1,
+			want:   []string{""},
+			wantOK: false,
+		},
+		{
+			name:   "limit overflow skips invalid UTF-8 normalization",
+			dst:    nil,
+			in:     "a[b][\xff\xfe]",
+			limit:  2,
+			want:   []string{"a", "b"},
+			wantOK: false,
+		},
 	}
 
 	for _, tt := range tests {
@@ -147,7 +187,7 @@ func assertTreeLeaf[T ~map[string]any](t *testing.T, root T, path []string, want
 	t.Helper()
 
 	cur := any(root)
-	for i, seg := range path[:len(path)-1] {
+	for i, seg := range path {
 		node, ok := cur.(T)
 		if !ok {
 			t.Fatalf("depth %d (%q): node is %T, want %T", i, seg, cur, root)
@@ -162,16 +202,8 @@ func assertTreeLeaf[T ~map[string]any](t *testing.T, root T, path []string, want
 		cur = next
 	}
 
-	leafNode, ok := cur.(T)
-	if !ok {
-		t.Fatalf("parent of leaf is %T, want %T", cur, root)
-	}
-	if len(leafNode) != 1 {
-		t.Fatalf("leaf parent len = %d, want 1", len(leafNode))
-	}
-	last := path[len(path)-1]
-	if diff := cmp.Diff(want, leafNode[last], opts...); diff != "" {
-		t.Errorf("leaf[%q] mismatch (-want +got):\n%s", last, diff)
+	if diff := cmp.Diff(want, cur, opts...); diff != "" {
+		t.Errorf("leaf[%q] mismatch (-want +got):\n%s", path[len(path)-1], diff)
 	}
 }
 
@@ -216,6 +248,7 @@ func TestPush_MaxLevelBoundary(t *testing.T) {
 			wantFileLeaf: []*FileUpload{{Name: "f.txt"}},
 		},
 		{name: "MaxLevel plus one ignored", key: buildKey(MaxLevel + 1)},
+		{name: "MaxLevel plus one ending in empty brackets ignored", key: "k" + strings.Repeat("[a]", MaxLevel-1) + "[]"},
 		{name: "pathological deep key ignored", key: "a" + strings.Repeat("[]", 10000)},
 	}
 
@@ -862,6 +895,22 @@ func TestFileTreePush(t *testing.T) {
 			values: orderedData{
 				{key: "key[][sub]", value: []*FileUpload{{Name: "b.txt"}}},
 				{key: "key", value: []*FileUpload{{Name: "a.txt"}}},
+			},
+			wantErr: errors.New("invalid multiple values to key 'key' in tree"),
+		},
+		{
+			name: "file array leaf before empty-bracket branch returns conflict",
+			values: orderedData{
+				{key: "key[]", value: []*FileUpload{{Name: "a.txt"}}},
+				{key: "key[][sub]", value: []*FileUpload{{Name: "b.txt"}}},
+			},
+			wantErr: errors.New("invalid multiple values to key 'key' in tree"),
+		},
+		{
+			name: "file leaf before empty incoming empty-bracket branch returns conflict",
+			values: orderedData{
+				{key: "key", value: []*FileUpload{{Name: "a.txt"}}},
+				{key: "key[][sub]", value: []*FileUpload{}},
 			},
 			wantErr: errors.New("invalid multiple values to key 'key' in tree"),
 		},
