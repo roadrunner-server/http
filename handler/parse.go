@@ -174,40 +174,42 @@ func appendIndexes(dst []string, s string, limit int) ([]string, bool) {
 			break
 		}
 
-		var seg string
 		if s[i] == '[' {
 			i++
 			for i < n && s[i] == '[' {
 				i++
 			}
-			if len(dst) != base {
-				continue
+			if len(dst) == base {
+				dst = append(dst, "")
 			}
-		} else {
-			if limit > 0 && len(dst)-base >= limit {
-				return dst, false
-			}
-			if s[i] == ']' {
-				i++
-			} else {
-				start := i
-				for i < n && s[i] != '[' && s[i] != ']' {
-					i++
-				}
-				end := i
-				for end > start && s[end-1] == ' ' {
-					end--
-				}
-				seg = s[start:end]
-				if !utf8.ValidString(seg) {
-					seg = replaceInvalidUTF8(seg)
-				}
-				if i < n {
-					i++
-				}
-			}
+			continue
 		}
 
+		if limit > 0 && len(dst)-base >= limit {
+			return dst, false
+		}
+
+		if s[i] == ']' {
+			i++
+			dst = append(dst, "")
+			continue
+		}
+
+		start := i
+		for i < n && s[i] != '[' && s[i] != ']' {
+			i++
+		}
+		end := i
+		for end > start && s[end-1] == ' ' {
+			end--
+		}
+		seg := s[start:end]
+		if !utf8.ValidString(seg) {
+			seg = replaceInvalidUTF8(seg)
+		}
+		if i < n {
+			i++
+		}
 		dst = append(dst, seg)
 	}
 

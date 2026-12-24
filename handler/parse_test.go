@@ -164,12 +164,28 @@ func TestAppendIndexes_NonEmptyDstAndLimit(t *testing.T) {
 			wantOK: false,
 		},
 		{
-			name:   "limit overflow skips invalid UTF-8 normalization",
+			name:   "limit overflow on invalid UTF-8 segment stops at limit",
 			dst:    nil,
 			in:     "a[b][\xff\xfe]",
 			limit:  2,
 			want:   []string{"a", "b"},
 			wantOK: false,
+		},
+		{
+			name:   "trailing open brackets at limit stay accepted",
+			dst:    []string{"prefix"},
+			in:     "a[b][c][",
+			limit:  3,
+			want:   []string{"prefix", "a", "b", "c"},
+			wantOK: true,
+		},
+		{
+			name:   "trailing spaces at limit stay accepted",
+			dst:    []string{"prefix"},
+			in:     "a[b][c]   ",
+			limit:  3,
+			want:   []string{"prefix", "a", "b", "c"},
+			wantOK: true,
 		},
 	}
 
@@ -180,6 +196,24 @@ func TestAppendIndexes_NonEmptyDstAndLimit(t *testing.T) {
 				t.Errorf("appendIndexes(%q, %q, %d) = (%q, %v), want (%q, %v)", tt.dst, tt.in, tt.limit, got, ok, tt.want, tt.wantOK)
 			}
 		})
+	}
+}
+
+func TestAppendIndexes_LimitOverflowSkipsInvalidUTF8(t *testing.T) {
+	want := []string{"a", "b"}
+	var (
+		buf [8]string
+		got []string
+		ok  bool
+	)
+	allocs := testing.AllocsPerRun(100, func() {
+		got, ok = appendIndexes(buf[:0], "a[b][\xff\xfe]", 2)
+	})
+	if ok || !slices.Equal(got, want) {
+		t.Fatalf("appendIndexes() = (%q, %v), want (%q, false)", got, ok, want)
+	}
+	if allocs != 0 {
+		t.Errorf("allocs = %v, want 0", allocs)
 	}
 }
 
