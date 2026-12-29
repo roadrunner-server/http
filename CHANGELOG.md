@@ -1,5 +1,12 @@
 # Changelog
 
+## 6.2.4 (2026-12-29)
+
+### 🎯 Core
+
+- 🐛 **Multipart and form key parsing**: Preserve internal spaces in multipart and form array keys, rewrite the key parser, normalize invalid UTF-8 keys, enforce depth limits before UTF-8 normalization, and enforce mount conflict checks. See [PR #345](https://github.com/roadrunner-server/http/pull/345) and [roadrunner#2509](https://github.com/roadrunner-server/roadrunner/issues/2509).
+- 📦 **Dependencies**: Update `github.com/roadrunner-server/api-go/v6` to `v6.1.1`, `github.com/roadrunner-server/endure/v2` to `v2.7.3`, `github.com/roadrunner-server/pool/v2` to `v2.1.1`, `github.com/roadrunner-server/events` to `v1.1.1`, and refresh Go module dependencies.
+
 ## 6.2.3 (2026-12-23)
 
 ### 🎯 Core
